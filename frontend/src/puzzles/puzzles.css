@@ -1,0 +1,43 @@
+/* The board and the side panel stay next to each other from 700px up. No player bars here,
+   so the board may be larger than on the other pages. */
+.pz-layout { --board: min(calc(100vh - 90px), calc(100vw - 380px)); }
+.layout.pz-layout { grid-template-columns: var(--board) minmax(300px, 400px); }
+.pz-board { position: sticky; top: 0; width: 100%; }
+.pz-empty { aspect-ratio: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; }
+.pz-side { display: grid; gap: 12px; min-width: 0; }
+.pz-side p { margin: 0; }
+.pz-side button[aria-disabled="true"] { opacity: .45; cursor: default; border-color: var(--line); }
+.pz-small { font-size: 13px; }
+
+.pz-main { display: grid; gap: 12px; }
+.pz-main > .row > button { padding-inline: 11px; }
+.pz-status { min-height: 2.8em; font-size: 17px; line-height: 1.4; }
+.pz-error { display: grid; gap: 8px; justify-items: start; color: #f0a094; overflow-wrap: anywhere; }
+.pz-error button { color: var(--text); }
+
+.pz-finished { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+.pz-moves { display: flex; flex-wrap: wrap; gap: 2px 6px; margin: 0; padding: 0; list-style: none; }
+.pz-moves li { display: flex; align-items: center; gap: 2px; }
+.pz-moves button { background: none; border-color: transparent; padding: 3px 7px; }
+.pz-moves button[aria-current] { background: var(--raised); border-color: var(--accent); }
+
+.pz-rating { display: flex; align-items: baseline; gap: 8px; }
+.pz-rating strong { font-size: 24px; line-height: 1.2; }
+.pz-up { color: var(--good); }
+.pz-down { color: #f0a094; }
+.pz-stats dl { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px; margin: 8px 0 0; }
+.pz-stats dt { color: var(--muted); font-size: 13px; }
+.pz-stats dd { margin: 0; }
+
+.pz-filters { display: grid; gap: 10px; }
+.pz-filters > label { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 8px; }
+.pz-range { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; }
+.pz-range label { display: grid; gap: 2px; min-width: 0; }
+.pz-range label span { font-size: 13px; color: var(--muted); }
+.pz-range .pz-error { grid-column: 1 / -1; }
+
+@media (max-width: 699px) {
+  .pz-layout { --board: min(calc(100vw - 60px), calc(100vh - 90px)); }
+  .layout.pz-layout { grid-template-columns: minmax(0, var(--board)); }
+  .pz-board { position: static; }
+}

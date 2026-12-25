@@ -1,0 +1,36 @@
+.st-page { display: grid; gap: 12px; max-width: 640px; margin: 0 auto; }
+.st-page p { margin: 0; }
+/* Stays in view, so that a failed save is seen wherever the page is scrolled to. */
+.st-top { position: sticky; top: calc(-1 * var(--gap)); z-index: 1; display: grid; gap: 8px; margin-top: calc(-1 * var(--gap)); padding: var(--gap) 0 4px; background: var(--bg); }
+.st-head { display: flex; align-items: baseline; justify-content: space-between; }
+.st-group { display: grid; gap: 14px; }
+.st-page small { display: block; font-size: 13px; }
+
+.st-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #f0a094; overflow-wrap: anywhere; }
+.st-error button { color: var(--text); flex: none; }
+
+.st-field { display: grid; gap: 4px; }
+.st-field input[type="text"], .st-field select { width: 100%; max-width: 280px; }
+.st-slider { display: flex; align-items: center; gap: 12px; }
+.st-slider input { width: 280px; min-width: 0; }
+
+.st-check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.st-check input { width: 16px; height: 16px; margin: 3px 0 0; flex: none; }
+
+.st-samples { display: flex; flex-wrap: wrap; gap: 8px; border: 0; margin: 0; padding: 0; }
+.st-themes { display: flex; flex-wrap: wrap; gap: 8px 20px; border: 0; margin: 0; padding: 0; }
+.st-themes legend, .st-samples legend { padding: 0; margin-bottom: 6px; }
+.st-themes label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.st-themes input { margin: 0; }
+/* Four by two squares in the board's own colours. */
+.st-preview { width: 72px; height: 36px; border-radius: 3px; background: conic-gradient(var(--dark) 25%, var(--light) 0 50%, var(--dark) 0 75%, var(--light) 0) 0 0 / 36px 36px; }
+.st-brown { --light: #f0d9b5; --dark: #b58863; }
+.st-blue { --light: #dee3e6; --dark: #8ca2ad; }
+.st-green { --light: #ebecd0; --dark: #739552; }
+
+.st-engine { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.st-engine > div { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.st-engine button { flex: none; }
+.st-engine button[aria-disabled="true"] { opacity: .45; cursor: default; }
+.st-problem { color: #f0a094; }
+.st-engine code { user-select: text; }

@@ -1,0 +1,7 @@
+# wails3 and go mod tidy write these files with LF. Without this, core.autocrlf would
+# make every build mark them as changed.
+frontend/bindings/** text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf
+*.gz binary
+*.flac binary

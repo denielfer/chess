@@ -1,0 +1,84 @@
+/* New game: opponents on the left, choices on the right. */
+.play-setup { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; max-width: 980px; margin: 0 auto; align-items: start; }
+.play-setup .panel { display: grid; gap: 14px; min-width: 0; }
+.play-presets { display: grid; gap: 2px; margin: 0 -8px; }
+.play-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.play-preset { border-radius: var(--radius); overflow-wrap: anywhere; }
+.play-preset:hover, .play-preset:has(:checked) { background: var(--raised); }
+.play-preset:has(input:focus-visible) { outline: 2px solid var(--accent); }
+.play-preset label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 7px 8px; cursor: pointer; }
+.play-preset input { margin: 4px 0 0; outline: none; }
+.play-preset > .row { padding: 0 8px 8px 31px; font-size: 13px; }
+.play-preset > .row button { padding: 3px 10px; background: var(--panel); }
+.play-preset-text { display: block; font-size: 13px; }
+.play-options { position: sticky; top: 0; }
+.play-field { display: grid; gap: 6px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.play-field legend { padding: 0; margin-bottom: 6px; }
+.play-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.play-choices button { padding-inline: 4px; }
+.play-setup button[aria-pressed="true"] { background: var(--raised); box-shadow: inset 0 0 0 1px var(--accent); }
+.play-setup button[aria-pressed="false"] { background: none; }
+.play-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; align-items: end; }
+.play-limits input, .play-fen { width: 100%; }
+.play-check { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.play-hint { margin: 0; font-size: 13px; }
+.play-error { margin: 0; color: #f0a094; overflow-wrap: anywhere; }
+.play-error button { color: var(--text); }
+.play-start { padding-block: 10px; overflow-wrap: anywhere; }
+
+/* The game: the board takes the height, the side panel is as tall as the board and its bars. */
+.play-game {
+  --play-bar: 40px;
+  --play-gap: 6px;
+  --play-eval: 0px;
+  --play-size: min(calc(100vh - 176px), calc(100vw - 40px - 20px - 280px - var(--play-eval)));
+  display: grid;
+  grid-template-columns: calc(var(--play-size) + var(--play-eval)) minmax(0, 400px);
+  gap: 20px;
+  justify-content: center;
+}
+.play-game[data-eval] { --play-eval: 38px; }
+.play-board { display: flex; gap: 8px; }
+.play-board .board { flex: 1; min-width: 0; }
+.play-table { display: grid; gap: var(--play-gap); grid-template-rows: var(--play-bar) auto var(--play-bar); min-width: 0; }
+.play-bar { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.play-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 60px; }
+.play-taken { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 13px; overflow: hidden; white-space: nowrap; }
+.play-taken-set { font-family: "Segoe UI Symbol", sans-serif; font-size: 15px; letter-spacing: -5px; padding-right: 5px; }
+.play-turn { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.play-clock { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 2px 10px; min-width: 84px; text-align: right; font-size: 20px; font-weight: 600; color: var(--muted); }
+.play-clock[data-running] { background: var(--raised); border-color: var(--accent); color: var(--text); }
+.play-clock[data-low] { color: #f0a094; }
+.play-clock[data-low][data-running] { background: #4a2620; border-color: var(--blunder); color: var(--text); }
+
+.play-side { display: flex; flex-direction: column; gap: 12px; min-height: 0; height: calc(var(--play-size) + 2 * (var(--play-bar) + var(--play-gap))); overflow-y: auto; }
+.play-side > * { flex: none; }
+.play-status { min-height: 48px; overflow-wrap: anywhere; }
+.play-status p { margin: 4px 0 0; }
+.play-status .row { margin-top: 8px; }
+.play-side > .play-moves { flex: 1 1 90px; min-height: 90px; position: relative; overflow-y: auto; border-block: 1px solid var(--line); padding: 6px 2px; }
+.play-moves p { margin: 4px 6px; }
+.play-move-row { display: grid; grid-template-columns: 38px 1fr 1fr; align-items: center; }
+.play-move-row > .num { text-align: right; padding-right: 8px; font-size: 13px; }
+.play-move-row button { background: none; border: 0; padding: 3px 8px; text-align: left; border-radius: 4px; }
+.play-move-row button:hover { background: var(--raised); }
+.play-move-row button[aria-current] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.play-moves button:focus-visible { outline-offset: -2px; }
+.play-nav { display: flex; gap: 6px; }
+.play-nav button { padding: 5px 9px; }
+.play-nav .play-eval { padding-block: 3px; font-size: 14px; white-space: nowrap; }
+.play-takeback { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.play-nav .play-flip { margin-left: auto; }
+.play-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.play-actions > .primary, .play-actions > .play-confirm { grid-column: 1 / -1; }
+.play-actions .play-confirm > span { flex: 1 0 100%; }
+.play-unsaved { display: grid; gap: 8px; justify-items: start; }
+
+/* Narrower than the smallest supported window: stack. */
+@media (max-width: 700px) {
+  .play-setup { grid-template-columns: minmax(0, 1fr); }
+  .play-options { position: static; }
+  .play-game { --play-size: min(calc(100vw - 40px - var(--play-eval)), calc(100vh - 176px)); grid-template-columns: calc(var(--play-size) + var(--play-eval)); }
+  .play-side { height: auto; }
+  .play-side > .play-moves { flex: none; max-height: 240px; }
+}

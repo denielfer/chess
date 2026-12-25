@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=My Product
+Comment=A chess application
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/chess.exe %u
+Terminal=false
+Type=Application
+Icon=chess.exe
+Categories=Utility;
+StartupWMClass=chess.exe
+
+ 
