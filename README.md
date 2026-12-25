@@ -150,6 +150,10 @@ This project has no licence for now, so all rights are reserved. You can read th
 and fork it on GitHub, but that does not give you permission to use, change or share it
 elsewhere. It is a personal project, with no ties to Stockfish or Lichess.
 
+**No warranty:** this project is provided as is, without warranty of any kind. Anyone who uses
+it does so at their own risk, and the author is not liable for any damage or loss caused by
+its use.
+
 The parts made by others keep their own licences:
 
 | Part | Licence |
