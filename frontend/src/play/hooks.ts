@@ -1,12 +1,11 @@
 // The parts of a game that touch the outside: engine, timers, sound and storage.
 import { useCallback, useEffect, useRef, useState, type Dispatch } from "react";
-import { engine, errorText, library, type Game as GameRecord } from "../api";
+import { errorText, library, type Game as GameRecord } from "../api";
 import { other } from "../shared/chess";
 import { moveSounds, play, playStep, stepSounds, type SoundPrefs } from "../shared/sound";
+import { askForMove } from "./askForMove";
 import { flagged, lowTimeMs, remaining } from "./clock";
 import { endSound, engineColor, engineToMove, moveRequest, replyDelay, type Action, type Game, type PlayState } from "./game";
-
-const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 /** Backend messages start in lower case; here they stand alone. */
 export const sentence = (e: unknown): string => {
@@ -14,57 +13,27 @@ export const sentence = (e: unknown): string => {
   return t.charAt(0).toUpperCase() + t.slice(1);
 };
 
-/** Settled when nobody is asking for a move: two pages may have a game, and a new request ends the running one. */
-let engineFree: Promise<void> = Promise.resolve();
-
 /** Asks the engine for a move whenever it is its turn. */
 export function useEngineMoves({ token, game }: PlayState, dispatch: Dispatch<Action>): void {
   const waits = !!game && engineToMove(game);
 
   useEffect(() => {
     if (!waits || !game) return;
-    let live = true;
-    let asking = false;
     let timer = 0;
-    const turn = engineFree;
-    let release = () => {};
-    engineFree = new Promise((done) => { release = done; });
-
-    const ask = async () => {
-      // Neither another game's request nor a cancel still on its way may meet the new one.
-      await turn;
-      for (let attempt = 1; live; attempt++) {
-        const asked = performance.now();
-        asking = true;
-        const reply = await engine.BestMove(moveRequest(game, asked));
-        asking = false;
-        if (!live) return;
-        if (reply.cancelled) {
-          // Not cancelled by us, or this effect would be over: ask again.
-          if (attempt < 3) continue;
-          throw new Error("The engine was interrupted before it could answer.");
-        }
-        release();
-        const now = performance.now();
-        const left = game.clock && remaining(game.clock, engineColor(game), now);
+    const giveUp = askForMove(
+      (now) => moveRequest(game, now),
+      (reply, tookMs) => {
+        const left = game.clock && remaining(game.clock, engineColor(game), performance.now());
         timer = window.setTimeout(
           () => dispatch({ type: "engineMove", token, uci: reply.move, score: reply.score, now: performance.now() }),
-          replyDelay(now - asked, left),
+          replyDelay(tookMs, left),
         );
-        return;
-      }
-    };
-    ask().catch((e) => {
-      asking = false;
-      release();
-      if (live) dispatch({ type: "engineError", token, message: sentence(e), now: performance.now() });
-    });
-
+      },
+      (e) => dispatch({ type: "engineError", token, message: sentence(e), now: performance.now() }),
+    );
     return () => {
-      live = false;
       clearTimeout(timer);
-      if (asking) void Promise.race([engine.CancelMove().catch(() => {}), sleep(1000)]).then(release);
-      else void turn.then(release);
+      giveUp();
     };
     // token stands for every change of `game` that matters here.
   }, [waits, token, dispatch]);
