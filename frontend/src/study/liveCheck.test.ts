@@ -40,6 +40,9 @@ describe("checking one move", () => {
     expect(order).toEqual(["2", "0", "3", "1", "3 deep", "2 deep", "1 deep", "0 deep"]);
     expect(nextCheck([2, 2, 1, 0], fens, "black")).toEqual({ ply: 3, deep: false });
     expect(nextCheck([], [], "white")).toBeNull();
+    // Without the deep looks, while the opponent thinks.
+    expect(nextCheck([2, 1, 0, 1], fens, "black", false)).toEqual({ ply: 2, deep: false });
+    expect(nextCheck([2, 1, 1, 1], fens, "black", false)).toBeNull();
   });
 
   it("tells the same move apart after other moves", () => {

@@ -110,7 +110,8 @@ Every move is checked while you play. Its kind appears on the piece almost at on
 kinds as in a game review, and may still change while the engine goes on to depth 24. Resting
 the pointer on it shows the better move. **Take back** undoes your last move as often as you
 like, and **Hint** shows the engine's top move, also at depth 24. The engine therefore keeps
-the processor busy during these games; **Settings** has the number of threads it may use.
+the processor busy during these games, although it looks no deeper while your opponent thinks;
+**Settings** has the number of threads it may use.
 Play to the end, or stop after 15 moves, to see your three worst moves with a better one for
 each. You can play on from any of them, or go through the game move by move: when the engine
 preferred another move, it is named and drawn as a green arrow.

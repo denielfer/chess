@@ -216,13 +216,21 @@ export interface Report {
   missed: number;
 }
 
+/** What the learner got out of a finished game: 100, 50 or 0. */
+const pointsOf = (end: End, side: Color): number =>
+  end.result === "1/2-1/2" ? 50 : (end.result === "1-0") === (side === "white") ? 100 : 0;
+const pointsPass = (mode: Mode, points: number) => (mode === "convert" ? points === 100 : points >= 50);
+
+/** Whether the end of the game alone passes the position. The engine has no say in that. */
+export const endPasses = ({ mode, side }: Task, end: End | null): boolean => !!end && pointsPass(mode, pointsOf(end, side));
+
 /** What the game shows, or null when the review is not of this game. */
 export function reportOf(task: Task, startFen: string, moves: string[], end: End | null, review: GameReview | null): Report | null {
   if (!fits(review, moves.length)) return null;
   const { side, mode } = task;
   const win = (i: number) => forSide(whiteWin(review.positions![i].score), side);
   const before = win(0);
-  const score = end ? (end.result === "1/2-1/2" ? 50 : (end.result === "1-0") === (side === "white") ? 100 : 0) : null;
+  const score = end && pointsOf(end, side);
   const after = score ?? win(moves.length);
   const mine = (ply: number) => (ply % 2 === 0) === (turnOf(startFen) === side);
 
@@ -240,7 +248,7 @@ export function reportOf(task: Task, startFen: string, moves: string[], end: End
   const missed = gifts.filter((g) => slip(g.ply + 1)).length;
 
   const early = !end && ownMoves(startFen, side, moves.length) < ENOUGH;
-  const passed = !early && (score === null ? after >= before - SLIP : mode === "convert" ? score === 100 : score >= 50);
+  const passed = !early && (score === null ? after >= before - SLIP : pointsPass(mode, score));
   return { passed, early, ...verdict(mode, score, passed, early, after, turns.length > 0), before, after, turns, gifts: gifts.length, missed };
 }
 

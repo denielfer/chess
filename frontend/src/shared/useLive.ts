@@ -41,6 +41,7 @@ export function useLive(p: LiveInput): { update: AnalysisUpdate | null; error: s
       live = false;
       clearTimeout(timer);
       off();
+      setState((s) => (s?.error ? undefined : s)); // the next attempt starts clean
       inOrder(() => (started ? engine.StopAnalysis() : undefined));
     };
   }, [p.enabled, key]);

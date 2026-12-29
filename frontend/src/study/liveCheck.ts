@@ -60,13 +60,13 @@ export type Stage = 0 | 1 | 2;
 /**
  * What to check next, or null. Every move gets a quick look first, starting with the learner's
  * latest, whose mark they are waiting for. Then the deep looks, from the newest move back: what
- * the engine finds about a position also serves the moves next to it.
+ * the engine finds about a position also serves the moves next to it. Those can be left out.
  */
-export function nextCheck(stages: Stage[], fens: string[], side: Color): { ply: number; deep: boolean } | null {
+export function nextCheck(stages: Stage[], fens: string[], side: Color, withDeep = true): { ply: number; deep: boolean } | null {
   for (let i = stages.length - 1; i >= 0; i--) if (!stages[i] && turnOf(fens[i]) === side) return { ply: i, deep: false };
   const quick = stages.lastIndexOf(0);
   if (quick >= 0) return { ply: quick, deep: false };
-  const deep = stages.lastIndexOf(1);
+  const deep = withDeep ? stages.lastIndexOf(1) : -1;
   return deep >= 0 ? { ply: deep, deep: true } : null;
 }
 
@@ -74,8 +74,11 @@ interface Known { check: Check; stage: Stage }
 interface Running { req: ReviewJob; key: string; deep: boolean }
 let jobs = 0;
 
-/** The checks of the moves, undefined while there is none, and how many of them are deep. One search at a time. */
-export function useLiveCheck(on: boolean, fens: string[], moves: string[], side: Color) {
+/**
+ * The checks of the moves, undefined while there is none, and how many of them are deep. One
+ * search at a time. The deep ones rest while the opponent thinks, or they would weaken it.
+ */
+export function useLiveCheck(on: boolean, opponentThinks: boolean, fens: string[], moves: string[], side: Color) {
   const known = useRef(new Map<string, Known>());
   const [job, setJob] = useState<Running | null>(null);
   /** The moves at which a check failed; the next move tries again. */
@@ -84,9 +87,9 @@ export function useLiveCheck(on: boolean, fens: string[], moves: string[], side:
   const keys = moves.map((_, ply) => keyOf(fens[0], moves, ply));
   const found = keys.map((k) => known.current.get(k));
   const stages = found.map((k) => k?.stage ?? 0);
-  const next = nextCheck(stages, fens, side);
-  // A deep look makes way for a new move, and ends when its move was taken back.
-  const free = !job || (job.deep && (next?.deep === false || !keys.includes(job.key)));
+  const next = nextCheck(stages, fens, side, !opponentThinks);
+  // A deep look makes way for a new move and for the opponent, and ends when its move was taken back.
+  const free = !job || (job.deep && (!next?.deep || !keys.includes(job.key)));
 
   useEffect(() => {
     if (!on) setJob(null);

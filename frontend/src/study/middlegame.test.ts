@@ -3,7 +3,7 @@ import type { GameReview, MoveReview } from "../api";
 import { startProblem } from "../play/game";
 import { isLegal, other, replay, turnOf } from "../shared/chess";
 import {
-  edgeOf, ENOUGH, MODES, nextTask, openingPool, ownMoves, parseProgress, pass, reportOf, see, surplus, taskAfter, tasksOf, type Progress, type Task,
+  edgeOf, endPasses, ENOUGH, MODES, nextTask, openingPool, ownMoves, parseProgress, pass, reportOf, see, surplus, taskAfter, tasksOf, type Progress, type Task,
 } from "./middlegame";
 import { POSITIONS } from "./positions";
 
@@ -103,6 +103,11 @@ describe("how it went", () => {
   const convert = task("x");
   const hold = task("x", "hold", "black");
 
+  it("needs no review when the game was finished", () => {
+    const end = (result: "1-0" | "0-1" | "1/2-1/2") => ({ result, reason: "checkmate" }) as const;
+    expect([end("1-0"), end("1/2-1/2"), end("0-1"), null].map((e) => endPasses(convert, e))).toEqual([true, false, false, false]);
+    expect([end("0-1"), end("1/2-1/2"), end("1-0"), null].map((e) => endPasses(hold, e))).toEqual([true, true, false, false]);
+  });
   it("counts the learner's own moves", () => {
     expect([ownMoves(fen, "white", 3), ownMoves(fen, "black", 3)]).toEqual([1, 2]);
     expect(isLegal(fen, long[0]) && turnOf(fen)).toBe("black");
