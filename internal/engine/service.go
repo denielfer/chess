@@ -183,6 +183,21 @@ func (s *Service) CancelReview() {
 	s.cancelReviewLocked()
 }
 
+// openingPlies is more than the longest line of the opening book.
+const openingPlies = 40
+
+// Opening names the opening that the first of these moves lead to, "" when it is not a known
+// one. It does not need the engine.
+func (s *Service) Opening(startFEN string, moves []string) string {
+	pos, err := newPosition(startFEN, moves[:min(len(moves), openingPlies)])
+	if err != nil {
+		return ""
+	}
+	boards, _ := boardsOf(pos)
+	name, _ := bookLine(boards)
+	return name
+}
+
 // ServiceShutdown is called by Wails when the app closes.
 func (s *Service) ServiceShutdown() error {
 	s.stop()

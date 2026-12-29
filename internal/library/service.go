@@ -28,6 +28,8 @@ type Service struct {
 
 	gamesMu sync.Mutex
 	games   map[string]gameEntry // nil until the folder has been read
+	// gamesLeft is set when a file was in use: it is tried again with the next list.
+	gamesLeft bool
 
 	puzzlesMu   sync.Mutex
 	progress    progress

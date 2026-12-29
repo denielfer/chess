@@ -16,7 +16,7 @@ func TestGather(t *testing.T) {
 	}
 	boards, moves := boardsOf(pos)
 	all, opening := gather(boards, moves, make([]*model.Score, len(boards)))
-	if opening != "Ruy Lopez" {
+	if opening != "Ruy Lopez, Exchange Variation" {
 		t.Errorf("opening = %q", opening)
 	}
 	for i, f := range all {
@@ -79,12 +79,31 @@ func TestRealClasses(t *testing.T) {
 		classes = append(classes, m.Move+" "+m.Class)
 	}
 	t.Log(strings.Join(classes, ", "))
-	if rev.Opening != "Philidor Defense" {
+	if rev.Opening != "Philidor Defence" {
 		t.Errorf("opening = %q", rev.Opening)
 	}
 	for ply, want := range map[int]string{0: "book", 30: "brilliant", 31: "forced", 32: "best"} {
 		if got := rev.Moves[ply].Class; got != want {
 			t.Errorf("%s: %s, want %s", moves[ply], got, want)
+		}
+	}
+}
+
+func TestOpeningName(t *testing.T) {
+	s := NewService("", nil, nil, nil)
+	for _, c := range []struct {
+		fen   string
+		moves []string
+		want  string
+	}{
+		{"", nil, ""},
+		{"", []string{"e2e4", "e7e5", "g1f3", "d7d6"}, "Philidor Defence"},
+		{"", []string{"e2e4", "c7c5", "a2a4", "h7h5", "a1a3"}, "Sicilian Defence"}, // left the book after 1... c5
+		{"", []string{"e2e5"}, ""},
+		{"nonsense", []string{"e2e4"}, ""},
+	} {
+		if got := s.Opening(c.fen, c.moves); got != c.want {
+			t.Errorf("Opening(%q, %v) = %q, want %q", c.fen, c.moves, got, c.want)
 		}
 	}
 }

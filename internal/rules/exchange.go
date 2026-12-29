@@ -86,3 +86,14 @@ func (b Board) Wins(m Move) int {
 	}
 	return max(0, b.exchange(m))
 }
+
+// Keeps reports whether some move leaves less than limit pawns to be won. If none does, what
+// the opponent takes next was lost before the move, and no move gives it up.
+func (b Board) Keeps(limit int) bool {
+	for _, m := range b.Legal() {
+		if _, gain := b.Play(m).Offer(); gain-b.Captures(m) < limit {
+			return true
+		}
+	}
+	return false
+}

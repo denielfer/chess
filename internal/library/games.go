@@ -46,6 +46,10 @@ func (s *Service) gamePath(id string) string { return filepath.Join(s.gamesDir()
 
 func newEntry(g model.Game) gameEntry {
 	at, _ := time.Parse(time.RFC3339, g.PlayedAt)
+	review := g.Review
+	if review == nil {
+		review = &model.GameReview{}
+	}
 	return gameEntry{at: at, summary: model.GameSummary{
 		ID:          g.ID,
 		White:       g.White,
@@ -54,8 +58,12 @@ func newEntry(g model.Game) gameEntry {
 		Result:      g.Result,
 		Reason:      g.Reason,
 		PlayedAt:    g.PlayedAt,
+		PresetID:    g.PresetID,
 		MoveCount:   len(g.Moves),
 		Reviewed:    g.Review != nil,
+
+		WhiteAccuracy: review.WhiteAccuracy,
+		BlackAccuracy: review.BlackAccuracy,
 	}}
 }
 
@@ -150,7 +158,7 @@ func (s *Service) readGame(id string) (model.Game, error) {
 // loadGames reads the folder once; from then on the summaries are kept up to date in
 // memory. The caller holds gamesMu.
 func (s *Service) loadGames() error {
-	if s.games != nil {
+	if s.games != nil && !s.gamesLeft {
 		return nil
 	}
 	files, err := os.ReadDir(s.gamesDir())
@@ -158,7 +166,10 @@ func (s *Service) loadGames() error {
 		s.log.Error("games folder could not be read", "error", err)
 		return fmt.Errorf("could not read the games folder: %w", err)
 	}
-	games := make(map[string]gameEntry, len(files))
+	games, left := s.games, false
+	if games == nil {
+		games = make(map[string]gameEntry, len(files))
+	}
 	ids := make(chan string)
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -168,6 +179,12 @@ func (s *Service) loadGames() error {
 				g, err := s.readGame(id)
 				if err != nil {
 					s.log.Warn("game skipped", "id", id, "error", err)
+					// A damaged file has been set aside; one that is still here was only in use.
+					if _, err := os.Lstat(s.gamePath(id)); err == nil {
+						mu.Lock()
+						left = true
+						mu.Unlock()
+					}
 					continue
 				}
 				e := newEntry(g)
@@ -178,13 +195,17 @@ func (s *Service) loadGames() error {
 		})
 	}
 	for _, f := range files {
-		if id, ok := strings.CutSuffix(f.Name(), ".json"); ok && validID(id) && !f.IsDir() {
+		id, ok := strings.CutSuffix(f.Name(), ".json")
+		mu.Lock()
+		_, have := games[id]
+		mu.Unlock()
+		if ok && validID(id) && !f.IsDir() && !have {
 			ids <- id
 		}
 	}
 	close(ids)
 	wg.Wait()
-	s.games = games
+	s.games, s.gamesLeft = games, left
 	return nil
 }
 

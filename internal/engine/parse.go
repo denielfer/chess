@@ -70,7 +70,26 @@ func checkBoard(board string) error {
 	if pieces > 32 {
 		return errors.New("too many pieces")
 	}
+	for _, side := range []string{"PNBRQK", "pnbrqk"} {
+		all := 0
+		for _, kind := range side {
+			all += strings.Count(board, string(kind))
+		}
+		if all > 16 || strings.Count(board, side[:1]) > 8 {
+			return errors.New("a side has more than 8 pawns or 16 pieces")
+		}
+	}
 	return nil
+}
+
+// quietPlies is the counter of the fifty-move rule in a FEN, 0 when it is missing.
+func quietPlies(fen string) int {
+	f := strings.Fields(fen)
+	if len(f) < 5 {
+		return 0
+	}
+	n, _ := strconv.Atoi(f[4])
+	return n
 }
 
 // at is the position after the first n moves.

@@ -2,6 +2,7 @@ package library
 
 import (
 	"runtime"
+	"slices"
 	"strings"
 
 	"chess/internal/model"
@@ -13,6 +14,9 @@ const (
 	maxHashMB    = 16384
 )
 
+// boardThemes are the board colours that style.css knows. The first one is the default.
+var boardThemes = []string{"brown", "walnut", "green", "blue", "slate", "plum"}
+
 func defaultSettings() model.Settings {
 	return model.Settings{
 		PlayerName:      "You",
@@ -20,7 +24,7 @@ func defaultSettings() model.Settings {
 		HashMB:          1024,
 		Sound:           true,
 		Volume:          80,
-		BoardTheme:      "brown",
+		BoardTheme:      boardThemes[0],
 		ShowCoordinates: true,
 		ShowLegalMoves:  true,
 		Premoves:        true,
@@ -39,10 +43,8 @@ func normalizeSettings(v model.Settings) model.Settings {
 	v.Threads = min(max(v.Threads, 1), runtime.NumCPU())
 	v.HashMB = min(max(v.HashMB, minHashMB), maxHashMB)
 	v.Volume = min(max(v.Volume, 0), 100)
-	switch v.BoardTheme {
-	case "brown", "blue", "green":
-	default:
-		v.BoardTheme = "brown"
+	if !slices.Contains(boardThemes, v.BoardTheme) {
+		v.BoardTheme = boardThemes[0]
 	}
 	return v
 }

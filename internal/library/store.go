@@ -65,6 +65,10 @@ func readFile(path string) (data []byte, err error) {
 
 // writeFile replaces path in one step: a crash leaves either the old or the new file.
 func writeFile(path string, data []byte) error {
+	// The folder may have gone away while the app was open.
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
 	f, err := os.CreateTemp(filepath.Dir(path), tempPrefix+"*")
 	if err != nil {
 		return err

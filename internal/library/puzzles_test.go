@@ -274,3 +274,23 @@ func TestStoredStatsAreBroughtIntoRange(t *testing.T) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
+
+func TestNextPuzzleOutsideTheRange(t *testing.T) {
+	t.Parallel()
+	set := collection(t)
+	list := set.byTheme["equality"]
+	closest := set.puzzles[list[len(list)-1]].Rating
+	s := open(t, tempDir(t))
+	f := model.PuzzleFilter{MinRating: closest + 60, MaxRating: closest + 200, Theme: "equality"}
+	if _, err := s.NextPuzzle(f); err == nil {
+		t.Error("a strict range gave a puzzle from outside")
+	}
+	f.Widen = true
+	if p := next(t, s, f); p.Rating < closest-ratingStep {
+		t.Errorf("rating %d, the closest is %d", p.Rating, closest)
+	}
+	f.Theme = "no such theme"
+	if _, err := s.NextPuzzle(f); err == nil {
+		t.Error("a theme without puzzles gave one")
+	}
+}
