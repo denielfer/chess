@@ -77,8 +77,60 @@ func (s *Service) runReview(ctx context.Context, r *reviewRun, pos position, dep
 	s.report(r, func(p *model.ReviewProgress) { p.Finished, p.Review = true, review })
 }
 
+// seenEval is an evaluation kept for the next review.
+type seenEval struct {
+	eval              model.PositionEval
+	second            *model.Score
+	depth, moveTimeMs int // the limits it was made with
+}
+
+const (
+	// A game that is checked move by move asks for the same positions again and again, in
+	// pieces of a move or two and the taking of a piece. Longer games do not use what was
+	// seen: their positions may be repetitions.
+	seenMoves = 3
+	seenMax   = 2000
+)
+
+// enough reports whether the evaluation is at least as good as one with these limits.
+func (e seenEval) enough(depth, moveTimeMs int) bool {
+	if depth > 0 {
+		return e.depth >= depth
+	}
+	return e.depth > 0 || e.moveTimeMs >= moveTimeMs
+}
+
 // evaluate also returns the score of the second best move, or nil if there is none.
 func (s *Service) evaluate(ctx context.Context, pos position, depth, moveTimeMs int) (model.PositionEval, *model.Score, error) {
+	if len(pos.moves) > seenMoves {
+		return s.search(ctx, pos, depth, moveTimeMs)
+	}
+	boards, _ := boardsOf(pos)
+	if boards == nil {
+		return s.search(ctx, pos, depth, moveTimeMs)
+	}
+	last := boards[len(boards)-1]
+	key := last.Key() + last.Passant()
+	s.seenMu.Lock()
+	old, known := s.seen[key]
+	s.seenMu.Unlock()
+	if known && old.enough(depth, moveTimeMs) {
+		return old.eval, old.second, nil
+	}
+	e, second, err := s.search(ctx, pos, depth, moveTimeMs)
+	if err != nil || ctx.Err() != nil {
+		return e, second, err
+	}
+	s.seenMu.Lock()
+	defer s.seenMu.Unlock()
+	if s.seen == nil || len(s.seen) >= seenMax {
+		s.seen = map[string]seenEval{}
+	}
+	s.seen[key] = seenEval{eval: e, second: second, depth: depth, moveTimeMs: moveTimeMs}
+	return e, second, nil
+}
+
+func (s *Service) search(ctx context.Context, pos position, depth, moveTimeMs int) (model.PositionEval, *model.Score, error) {
 	threads, hash := s.resources()
 	c := newCollector(2)
 	best, err := s.review.run(ctx, search{

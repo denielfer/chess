@@ -42,6 +42,9 @@ type Service struct {
 
 	reviewMu sync.Mutex // held while emitting
 	current  *reviewRun
+
+	seenMu sync.Mutex
+	seen   map[string]seenEval
 }
 
 // NewService does not start the engine; it starts on first use.

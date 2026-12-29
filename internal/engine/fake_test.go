@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -524,6 +525,49 @@ func TestFakeRapidReplacement(t *testing.T) {
 		}
 		seen = order[u.SessionID]
 	}
+}
+
+func TestFakeReviewRemembers(t *testing.T) {
+	t.Parallel()
+	s, r, log := newFakeService(t, "ok")
+	searches := func() int { return strings.Count(commands(t, log), "\ngo ") }
+	n := 0
+	review := func(fen string, depth, moveTimeMs, want int, moves ...string) {
+		t.Helper()
+		before := 0
+		if n > 0 {
+			before = searches()
+		}
+		n++
+		id := strconv.Itoa(n)
+		if err := s.StartReview(model.ReviewRequest{ID: id, StartFEN: fen, Moves: moves, Depth: depth, MoveTimeMs: moveTimeMs}); err != nil {
+			t.Fatal(err)
+		}
+		var last model.ReviewProgress
+		r.waitFor(t, "review "+id, func() bool {
+			all := r.reviews()
+			if len(all) == 0 {
+				return false
+			}
+			last = all[len(all)-1]
+			return last.ID == id && last.Finished
+		})
+		if last.Error != "" || last.Review == nil || len(last.Review.Positions) != len(moves)+1 {
+			t.Fatalf("%+v", last)
+		}
+		if got := searches() - before; got != want {
+			t.Errorf("review %s: %d searches, want %d", id, got, want)
+		}
+	}
+	const afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+	review("", 0, 50, 2, "e2e4")
+	review("", 0, 50, 1, "e2e4", "e7e5")                   // only the new position
+	review(afterE4, 0, 50, 0, "e7e5")                      // the same positions, from a FEN
+	review(afterE4, 0, 60, 2, "e7e5")                      // more time than before
+	review(afterE4, 5, 1000, 2, "e7e5")                    // a depth is better than any time
+	review(afterE4, 0, 900, 0, "e7e5")                     // and is enough for it
+	review(afterE4, 6, 1000, 2, "e7e5")                    // but not for more depth
+	review("", 6, 1000, 5, "g1f3", "g8f6", "f3g1", "f6g8") // a longer game is all searched: may repeat
 }
 
 func TestFakeReviewLifecycle(t *testing.T) {

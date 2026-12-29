@@ -131,3 +131,26 @@ func TestBook(t *testing.T) {
 		}
 	}
 }
+
+func TestPassant(t *testing.T) {
+	for _, c := range []struct{ name, fen, move, want string }{
+		{"nobody near", "", "e2e4", ""},
+		{"Black takes", "4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1", "e2e4", "e3"},
+		{"White takes", "4k3/p7/8/1P6/8/8/8/4K3 b - - 0 1", "a7a5", "a6"},
+		{"the other edge", "4k3/8/8/8/p7/8/7P/4K3 w - - 0 1", "h2h4", ""},
+		{"a piece on the way does not count", "4k3/8/8/8/3n4/8/4P3/4K3 w - - 0 1", "e2e4", ""},
+		{"it would open the king", "8/8/8/8/k2p3R/8/4P3/4K3 w - - 0 1", "e2e4", ""},
+	} {
+		b, err := Parse(c.fen)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, ok := b.Find(c.move)
+		if !ok {
+			t.Fatalf("%s: %s is not legal", c.name, c.move)
+		}
+		if got := b.Play(m).Passant(); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
