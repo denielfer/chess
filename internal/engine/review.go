@@ -81,7 +81,7 @@ func (s *Service) runReview(ctx context.Context, r *reviewRun, pos position, dep
 type seenEval struct {
 	eval              model.PositionEval
 	second            *model.Score
-	depth, moveTimeMs int // the limits it was made with
+	depth, moveTimeMs int // the limits it was made with; eval.Depth is what it reached
 }
 
 const (
@@ -92,12 +92,18 @@ const (
 	seenMax   = 2000
 )
 
-// enough reports whether the evaluation is at least as good as one with these limits.
+// enough reports whether the evaluation is at least as good as one with these limits. A search
+// may end before its depth: out of time, or stopped because the engine got stuck.
 func (e seenEval) enough(depth, moveTimeMs int) bool {
-	if depth > 0 {
-		return e.depth >= depth
+	switch {
+	case e.eval.Best == "": // no legal move, nothing to search
+		return true
+	case depth > 0 && e.depth >= depth && e.eval.Depth >= depth:
+		return true
+	case moveTimeMs > 0 && e.moveTimeMs >= moveTimeMs:
+		return e.depth == 0 || e.depth >= depth
 	}
-	return e.depth > 0 || e.moveTimeMs >= moveTimeMs
+	return depth == 0 && e.moveTimeMs == 0 && e.eval.Depth >= e.depth
 }
 
 // evaluate also returns the score of the second best move, or nil if there is none.
