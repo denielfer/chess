@@ -1,0 +1,46 @@
+import { useEffect, useRef } from "react";
+import { classOf, stands } from "../analysis/classes";
+import { moveLabels } from "../puzzles/text";
+import { turnOf } from "../shared/chess";
+
+interface Props {
+  startFen: string;
+  sans: string[];
+  /** Number of moves shown on the board. */
+  view: number;
+  /** Without it the moves are plain text. */
+  onGo?: (ply: number) => void;
+  /** The kind of each move, where it is known. */
+  kinds?: (string | undefined)[];
+  /** One row for each move number, in a box that keeps its height while the game grows. */
+  rows?: boolean;
+}
+
+export function Moves({ startFen, sans, view, onGo, kinds, rows }: Props) {
+  const box = useRef<HTMLOListElement>(null);
+
+  // A long game scrolls inside the list, never the page.
+  useEffect(() => {
+    const list = box.current;
+    if (!list || list.scrollHeight <= list.clientHeight) return;
+    const item = list.querySelector<HTMLElement>("[aria-current]");
+    list.scrollTop = item ? item.offsetTop - list.offsetTop - (list.clientHeight - item.offsetHeight) / 2 : 0;
+  }, [view, sans.length]);
+
+  return (
+    <ol className={rows ? "sy-moves sy-rows" : "sy-moves"} ref={box}>
+      {moveLabels(startFen, sans).map((m) => (
+        <li key={m.ply} className={(m.ply % 2 === 1) === (turnOf(startFen) === "white") ? "sy-white" : "sy-black"}>
+          {m.number && <span className="muted num">{m.number}</span>}
+          {onGo ? <button aria-current={view === m.ply ? "step" : undefined} onClick={() => onGo(m.ply)}>{m.san}<Kind id={kinds?.[m.ply - 1]} /></button> : <span className="sy-played" aria-current={view === m.ply ? "step" : undefined}>{m.san}</span>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** The mark of a move worth one, such as ?? or !. */
+function Kind({ id }: { id?: string }) {
+  const kind = stands(id) ? classOf(id) : undefined;
+  return kind ? <span className={"an-" + kind.id} title={kind.label}>{kind.mark}</span> : null;
+}

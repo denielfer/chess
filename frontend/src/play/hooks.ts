@@ -14,9 +14,11 @@ export const sentence = (e: unknown): string => {
   return t.charAt(0).toUpperCase() + t.slice(1);
 };
 
+/** Settled when nobody is asking for a move: two pages may have a game, and a new request ends the running one. */
+let engineFree: Promise<void> = Promise.resolve();
+
 /** Asks the engine for a move whenever it is its turn. */
 export function useEngineMoves({ token, game }: PlayState, dispatch: Dispatch<Action>): void {
-  const cancelling = useRef<Promise<unknown>>(Promise.resolve());
   const waits = !!game && engineToMove(game);
 
   useEffect(() => {
@@ -24,10 +26,13 @@ export function useEngineMoves({ token, game }: PlayState, dispatch: Dispatch<Ac
     let live = true;
     let asking = false;
     let timer = 0;
+    const turn = engineFree;
+    let release = () => {};
+    engineFree = new Promise((done) => { release = done; });
 
     const ask = async () => {
-      // A cancel still on its way must not hit the new request.
-      await cancelling.current;
+      // Neither another game's request nor a cancel still on its way may meet the new one.
+      await turn;
       for (let attempt = 1; live; attempt++) {
         const asked = performance.now();
         asking = true;
@@ -39,6 +44,7 @@ export function useEngineMoves({ token, game }: PlayState, dispatch: Dispatch<Ac
           if (attempt < 3) continue;
           throw new Error("The engine was interrupted before it could answer.");
         }
+        release();
         const now = performance.now();
         const left = game.clock && remaining(game.clock, engineColor(game), now);
         timer = window.setTimeout(
@@ -50,13 +56,15 @@ export function useEngineMoves({ token, game }: PlayState, dispatch: Dispatch<Ac
     };
     ask().catch((e) => {
       asking = false;
+      release();
       if (live) dispatch({ type: "engineError", token, message: sentence(e), now: performance.now() });
     });
 
     return () => {
       live = false;
       clearTimeout(timer);
-      if (asking) cancelling.current = Promise.race([engine.CancelMove().catch(() => {}), sleep(1000)]);
+      if (asking) void Promise.race([engine.CancelMove().catch(() => {}), sleep(1000)]).then(release);
+      else void turn.then(release);
     };
     // token stands for every change of `game` that matters here.
   }, [waits, token, dispatch]);

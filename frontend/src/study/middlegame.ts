@@ -1,0 +1,291 @@
+// Training of the middlegame: which position to play, what to look for and how it went.
+import type { GameReview } from "../api";
+import type { End } from "../play/game";
+import { fits } from "../analysis/graph";
+import { other, replay, START_FEN, turnOf, type Color } from "../shared/chess";
+import { whiteWin } from "../shared/score";
+import { linesOf, OPENINGS, sidesOf, type Line } from "./lines";
+import { POSITIONS, type Position } from "./positions";
+
+/** Ahead, behind, or from the end of an opening line. */
+export type Mode = "convert" | "hold" | "opening";
+export const MODES: Mode[] = ["convert", "hold", "opening"];
+
+export interface Task {
+  /** Stable, for what is remembered between sessions. */
+  id: string;
+  mode: Mode;
+  /** The side of the learner. */
+  side: Color;
+  fen: string;
+  title: string;
+  /** What the position is, in a sentence. */
+  about: string;
+  /** What to look for while playing. */
+  advice: string[];
+}
+
+/** What the side with the better position has more of. */
+export type Edge = "piece" | "minors" | "exchange" | "pawn" | "pawns" | "queen" | "pieces" | "activity";
+
+type Letter = "p" | "n" | "b" | "r" | "q";
+const WORTH: Record<Letter, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+
+/** How many pieces of each kind this side has more than the other. */
+export function surplus(fen: string, side: Color): Record<Letter, number> {
+  const out: Record<Letter, number> = { p: 0, n: 0, b: 0, r: 0, q: 0 };
+  for (const c of fen.split(" ")[0]) {
+    const l = c.toLowerCase();
+    if (l in out) out[l as Letter] += (c === l) === (side === "black") ? 1 : -1;
+  }
+  return out;
+}
+
+export function edgeOf(fen: string, side: Color): Edge {
+  const d = surplus(fen, side);
+  const minor = d.n + d.b;
+  const points = (Object.keys(WORTH) as Letter[]).reduce((sum, l) => sum + d[l] * WORTH[l], 0);
+  if (d.q === 0 && d.r === -1 && minor === 2) return "minors";
+  if (points <= 0) return "activity";
+  if (d.q === 1) return "queen";
+  if (d.q === -1 && d.r >= 0 && minor >= 0) return "pieces";
+  if (d.q !== 0) return "activity";
+  if (d.r === 1 && minor === -1) return "exchange";
+  if (d.r === 0 && minor === 0) return d.p === 1 ? "pawn" : "pawns";
+  return d.r >= 0 && minor >= 0 ? "piece" : "activity";
+}
+
+const EDGE: Record<Edge, { title: string; ahead: string; behind: string; convert: string; hold: string }> = {
+  pawn: {
+    title: "Extra pawn",
+    ahead: "You have an extra pawn.",
+    behind: "Your opponent has an extra pawn.",
+    convert: "Trade pieces, not pawns: each trade makes your extra pawn count for more.",
+    hold: "Trade pawns, not pieces. With few pawns left, one more is often not enough to win.",
+  },
+  pawns: {
+    title: "Extra pawns",
+    ahead: "You have two or more extra pawns.",
+    behind: "Your opponent has two or more extra pawns.",
+    convert: "Trade pieces, above all the queens. An endgame with that many extra pawns is usually won.",
+    hold: "Keep the queens on and look for play against their king. The endgame is on your opponent's side.",
+  },
+  exchange: {
+    title: "Rook against a minor piece",
+    ahead: "You have a rook against a bishop or knight.",
+    behind: "Your opponent has a rook against your bishop or knight.",
+    convert: "Open a file for the rook. A rook behind closed pawns is worth no more than a knight.",
+    hold: "Keep the files closed and look for a square in the centre, defended by a pawn, for your minor piece.",
+  },
+  piece: {
+    title: "Extra piece",
+    ahead: "You have an extra piece.",
+    behind: "Your opponent has an extra piece.",
+    convert: "Bring the extra piece to where the fight is. While it stands aside, you do not have it.",
+    hold: "Look for something in return: extra pawns, their weak king or faster development. A lead in development must be used at once.",
+  },
+  minors: {
+    title: "Two pieces against a rook",
+    ahead: "You have two minor pieces against a rook.",
+    behind: "Your opponent has two minor pieces against your rook.",
+    convert: "Point both pieces at the same target. Together they attack it more often than a rook can defend it.",
+    hold: "Open files and get your rook behind their pawns, before the two pieces work together.",
+  },
+  queen: {
+    title: "Queen against other pieces",
+    ahead: "You have the queen, against other pieces.",
+    behind: "Your opponent has the queen, against other pieces of yours.",
+    convert: "A queen is at its best against loose pieces and an open king. Look for double attacks.",
+    hold: "Keep your pieces defending each other. A queen alone cannot break through a tight position.",
+  },
+  pieces: {
+    title: "Several pieces against the queen",
+    ahead: "You have several pieces against the queen.",
+    behind: "You have the queen, against several pieces.",
+    convert: "Keep your pieces defending each other, then point them all at one target. The queen cannot defend it alone.",
+    hold: "Look for checks and double attacks while the pieces are still loose.",
+  },
+  activity: {
+    title: "Better position",
+    ahead: "Material is not the point here: your position is better.",
+    behind: "Material is not the point here: your opponent's position is better.",
+    convert: "Ask why you are better: safer king, better pieces or weak pawns to attack. Such an edge can fade, so use it.",
+    hold: "Find your worst piece and improve it, or trade your opponent's best one.",
+  },
+};
+
+const CONVERT = [
+  "Before each move, ask what your opponent wants. Stop it first if it costs you nothing.",
+  "Do not hurry. With a safe position, improve your worst piece before you attack.",
+];
+const HOLD = [
+  "Set a problem with every move: a threat, an open line to the king, a choice that is not easy.",
+  "Do not wait to lose slowly, and do not give up more material without a real threat in return.",
+];
+const OPENING = [
+  "Finish development and connect your rooks before you start anything.",
+  "Look at the pawns: play on the side where yours point or have more room.",
+];
+
+export function convertTask(p: Position): Task {
+  const e = EDGE[edgeOf(p.fen, p.strong)];
+  return { id: `convert/${p.id}`, mode: "convert", side: p.strong, fen: p.fen, title: e.title, about: e.ahead, advice: [e.convert, ...CONVERT] };
+}
+
+export function holdTask(p: Position): Task {
+  const e = EDGE[edgeOf(p.fen, p.strong)];
+  return { id: `hold/${p.id}`, mode: "hold", side: other(p.strong), fen: p.fen, title: e.title, about: e.behind, advice: [e.hold, ...HOLD] };
+}
+
+export function openingTask(opening: string, line: Line): Task {
+  const { fens } = replay(START_FEN, line.steps.map((s) => s.uci));
+  return {
+    id: `opening/${line.id}`, mode: "opening", side: line.side, fen: fens[fens.length - 1],
+    title: opening, about: line.name, advice: [line.plan, ...OPENING],
+  };
+}
+
+const lineOf = (task: string) => task.slice("opening/".length);
+
+/** Every position of a kind of training. */
+export function tasksOf(mode: Mode): Task[] {
+  if (mode === "convert") return POSITIONS.map(convertTask);
+  if (mode === "hold") return POSITIONS.map(holdTask);
+  return OPENINGS.flatMap((o) => sidesOf(o).flatMap((side) => linesOf(o, side)).map((l) => openingTask(o.name, l)));
+}
+
+/** What the player has done, by task id. Seen goes from oldest to newest. */
+export interface Progress { opponent: string; done: string[]; seen: string[] }
+
+/** The lines already learned and not passed here; without any, every line will do. */
+export function openingPool(tasks: Task[], learned: Set<string>, p: Progress): Task[] {
+  const known = tasks.filter((t) => learned.has(lineOf(t.id)) && !p.done.includes(t.id));
+  return known.length ? known : tasks;
+}
+
+/** A position not seen yet, else the one seen longest ago among those not passed, else among all. */
+export function nextTask(tasks: Task[], p: Progress, random: () => number = Math.random): Task {
+  const fresh = tasks.filter((t) => !p.seen.includes(t.id));
+  if (fresh.length) return fresh[Math.min(fresh.length - 1, Math.floor(random() * fresh.length))];
+  const open = tasks.filter((t) => !p.done.includes(t.id));
+  return [...(open.length ? open : tasks)].sort((a, b) => p.seen.indexOf(a.id) - p.seen.indexOf(b.id))[0];
+}
+
+export const see = (p: Progress, id: string): Progress => ({ ...p, seen: [...p.seen.filter((x) => x !== id), id] });
+export const pass = (p: Progress, id: string): Progress => (p.done.includes(id) ? p : { ...p, done: [...p.done, id] });
+
+/** Moves of the learner before a position that is not over can count. */
+export const ENOUGH = 15;
+/** Points of winning chances: as much as the smallest slip the review names. */
+export const SLIP = 5;
+/** Winning chances from which a side is clearly ahead: about a pawn. */
+const AHEAD = 60;
+
+export const ownMoves = (fen: string, side: Color, plies: number): number =>
+  Math.floor((plies + (turnOf(fen) === side ? 1 : 0)) / 2);
+
+const forSide = (white: number, side: Color) => (side === "white" ? white : 100 - white);
+
+export interface TurningPoint {
+  /** Number of moves played before it. */
+  ply: number;
+  played: string;
+  better: string;
+  loss: number;
+}
+
+export interface Report {
+  passed: boolean;
+  /** Stopped too early to count. */
+  early: boolean;
+  title: string;
+  detail: string;
+  /** The learner's winning chances, 0..100. */
+  before: number;
+  after: number;
+  /** The learner's worst moves, in the order they were played. */
+  turns: TurningPoint[];
+  /** Slips of the opponent, and how many of them were let go. */
+  gifts: number;
+  missed: number;
+}
+
+/** What the game shows, or null when the review is not of this game. */
+export function reportOf(task: Task, startFen: string, moves: string[], end: End | null, review: GameReview | null): Report | null {
+  if (!fits(review, moves.length)) return null;
+  const { side, mode } = task;
+  const win = (i: number) => forSide(whiteWin(review.positions![i].score), side);
+  const before = win(0);
+  const score = end ? (end.result === "1/2-1/2" ? 50 : (end.result === "1-0") === (side === "white") ? 100 : 0) : null;
+  const after = score ?? win(moves.length);
+  const mine = (ply: number) => (ply % 2 === 0) === (turnOf(startFen) === side);
+
+  // The engine changes its mind now and then: its own choice is never a slip.
+  const slip = (ply: number) => review.moves![ply].winLoss >= SLIP && review.positions![ply].best !== review.moves![ply].move;
+
+  const turns = review.moves!
+    .filter((m) => mine(m.ply) && slip(m.ply))
+    .sort((a, b) => b.winLoss - a.winLoss)
+    .slice(0, 3)
+    .sort((a, b) => a.ply - b.ply)
+    .map((m) => ({ ply: m.ply, played: m.move, better: review.positions![m.ply].best, loss: Math.round(m.winLoss) }));
+  // Only those that the learner had the time to answer.
+  const gifts = review.moves!.filter((m) => !mine(m.ply) && slip(m.ply) && m.ply + 1 < moves.length);
+  const missed = gifts.filter((g) => slip(g.ply + 1)).length;
+
+  const early = !end && ownMoves(startFen, side, moves.length) < ENOUGH;
+  const passed = !early && (score === null ? after >= before - SLIP : mode === "convert" ? score === 100 : score >= 50);
+  return { passed, early, ...verdict(mode, score, passed, early, after, turns.length > 0), before, after, turns, gifts: gifts.length, missed };
+}
+
+function verdict(mode: Mode, score: number | null, passed: boolean, early: boolean, after: number, slipped: boolean): { title: string; detail: string } {
+  if (early) return { title: "Stopped early", detail: `A position counts once you have played ${ENOUGH} moves or finished the game.` };
+  if (score === 100) return { title: "You won", detail: mode === "hold" ? "More than the position promised." : "That is the whole job done." };
+  if (score === 50) {
+    return mode === "convert" ? { title: "Draw", detail: "The advantage got away." }
+      : { title: "Draw", detail: mode === "hold" ? "Half a point from a worse position: well held." : "You came out of the opening without trouble." };
+  }
+  if (score === 0) return { title: "You lost", detail: slipped ? "Look at the moves below and play on from one of them." : "No single move lost it: the position went down little by little." };
+  if (mode === "convert") {
+    if (passed) return { title: "Advantage kept", detail: "You are about as far ahead as when you started, or further." };
+    return after >= AHEAD ? { title: "Advantage smaller", detail: "You are still ahead, but by less than when you started." }
+      : { title: "Advantage lost", detail: "You are no longer clearly ahead." };
+  }
+  if (mode === "hold") {
+    if (after >= AHEAD) return { title: "Turned around", detail: "More than held: now you are the one who is ahead." };
+    return passed ? { title: "Held", detail: "Your position is about as good as when you started, or better." }
+      : { title: "It got worse", detail: "Your position is worse than when you started." };
+  }
+  return passed ? { title: "Good start to the middlegame", detail: "Your position is about as good as when the opening ended, or better." }
+    : { title: "The position slipped", detail: "Your position is worse than when the opening ended." };
+}
+
+const STORE = "chess.study.middlegame";
+
+export function parseProgress(text: string | null): Progress {
+  let v: Partial<Record<keyof Progress, unknown>> = {};
+  try {
+    const parsed: unknown = JSON.parse(text ?? "");
+    if (parsed && typeof parsed === "object") v = parsed;
+  } catch {
+    // Nothing remembered, or not ours.
+  }
+  const list = (x: unknown) => (Array.isArray(x) ? [...new Set(x.filter((i): i is string => typeof i === "string"))] : []);
+  return { opponent: typeof v.opponent === "string" ? v.opponent : "", done: list(v.done), seen: list(v.seen) };
+}
+
+export function readProgress(): Progress {
+  try {
+    return parseProgress(localStorage.getItem(STORE));
+  } catch {
+    return parseProgress(null);
+  }
+}
+
+export function saveProgress(p: Progress): void {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(p));
+  } catch {
+    // It still holds until the app closes.
+  }
+}

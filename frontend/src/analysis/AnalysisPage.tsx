@@ -220,6 +220,8 @@ export function AnalysisPage({ settings, active, target }: AnalysisPageProps) {
     if (!job || job.req !== req) return;
     setJob(null);
     if (error) setReviewError("The review stopped: " + error);
+    // Stopping it here never gets this far.
+    else if (!data) setReviewError("The review stopped, because Study was checking your moves. Start it again.");
     if (!data) return;
     if (!fits(data, req.moves.length)) {
       setReviewError("The review does not match the game.");

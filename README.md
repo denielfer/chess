@@ -9,6 +9,9 @@ offline and needs no account.
 - **Game review**: every move gets a kind, from brilliant (!!) to blunder (??), and each
   side gets an accuracy.
 - **Puzzles**: about 25,000, by theme and rating, with your own puzzle rating.
+- **Study** of sixteen openings: how to play each one and how to play against it, with
+  practice from memory. And of the middlegame: play positions where you are ahead, behind
+  or just out of the opening, and see which moves turned the game.
 - **Sound** for moves, captures, checks, the clock and the end of a game.
 
 ![A game against the opponent Club 1700](docs/images/play.png)
@@ -94,15 +97,52 @@ Choose a theme and a difficulty: around your rating, easier, harder, or a range 
 Your rating starts at 1200. A hint, the solution or a wrong move makes the puzzle count as
 failed.
 
+## Study
+
+**Middlegame** gives you a position to play against an opponent of your choice:
+
+- **Convert**: you are ahead, and have to keep the advantage or win.
+- **Hold**: you are behind, and have to save the game or at least not get worse.
+- **From the opening**: the end of one of the opening lines, first those you have learned.
+  **Play on from here**, at the end of a lesson, does the same with that line.
+
+Every move is checked while you play. Its kind appears on the piece almost at once, the same
+kinds as in a game review, and may still change while the engine goes on to depth 24. Resting
+the pointer on it shows the better move. **Take back** undoes your last move as often as you
+like, and **Hint** shows the engine's top move, also at depth 24. The engine therefore keeps
+the processor busy during these games; **Settings** has the number of threads it may use.
+Play to the end, or stop after 15 moves, to see your three worst moves with a better one for
+each. You can play on from any of them, or go through the game move by move: when the engine
+preferred another move, it is named and drawn as a green arrow.
+
+The positions of Convert and Hold come from the puzzle collection and were checked with
+Stockfish. These games are not saved in **Games**; **Analyse** opens one in the analysis.
+
+**Openings** has the Italian Game, Ruy Lopez, Scotch, Vienna, King's Gambit, Queen's Gambit,
+London System, Catalan, English and Réti for White, and the Sicilian, French, Caro-Kann,
+Pirc and Modern, King's Indian and Nimzo-Indian for Black. Each shows how to play it with one
+colour and how to play against it with the other, with a main line and its alternatives.
+
+- **The lesson** goes through the line and says why each move is played, and what to aim for
+  at the end.
+- **Practise** asks you for the moves of your side while the app plays the other one. A line
+  played without wrong moves or hints is marked as learned.
+
+The openings are in order of use by masters since 2016. Below them is a list of the ten that Magnus
+Carlsen has played most, with links to the lessons. The counts were made in December 2026,
+from the [Lichess masters database](https://lichess.org/analysis#explorer) and the
+[PGN Mentor](https://www.pgnmentor.com/) collection.
+
 ## Keyboard and mouse
 
 | Where | Keys | Effect |
 | --- | --- | --- |
-| Game and analysis | Left, Right | previous or next move |
-| Game and analysis | Home, End | first or last position |
+| Game, analysis and study | Left, Right | previous or next move |
+| Game, analysis and study | Home, End | first or last position |
 | Analysis | Up, Down | change to another line |
 | Analysis | Esc | back to the game |
 | Analysis | Backspace or Ctrl+Z | undo a move you added |
+| Middlegame training | Backspace or Ctrl+Z | take back your last move |
 | Board | right click, or drag with the right button | mark a square or draw an arrow, in green; Shift for red, Alt for blue |
 
 ## Your data
@@ -114,8 +154,9 @@ without it.
 Deleted games go to `games\trash` in that folder, which the app never empties. To get one
 back, move its file to `games` and restart the app.
 
-A few choices, such as those of the last new game, are kept by WebView2 in
-`%APPDATA%\chess.exe`, which is a folder in spite of its name.
+A few choices, such as those of the last new game, the openings you learned and the
+middlegames you passed are kept by WebView2 in `%APPDATA%\chess.exe`, which is a folder in
+spite of its name.
 
 | Variable | Effect |
 | --- | --- |

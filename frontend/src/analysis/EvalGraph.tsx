@@ -1,5 +1,6 @@
 import { memo, useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { MoveReview, PositionEval } from "../api";
+import type { Color } from "../shared/chess";
 import { scoreText } from "../shared/score";
 import { areaPath, graphPoints, indexAt, linePath } from "./graph";
 
@@ -11,6 +12,8 @@ interface Props {
   /** Position shown on the board, or null when it is not part of the review. */
   current: number | null;
   onGo: (index: number) => void;
+  /** Draws it from the player's side instead of White's. */
+  player?: Color;
 }
 
 /** Shapes, not just colours. */
@@ -22,14 +25,19 @@ const MARKERS: Record<string, string> = {
 };
 const Marker = ({ kind }: { kind: string }) => <path className={"an-marker an-" + kind} d={MARKERS[kind]} />;
 
-/** White's winning chances over the whole game. */
-export const EvalGraph = memo(function EvalGraph({ positions, moves, labels, current, onGo }: Props) {
+/** The winning chances over the whole game. */
+export const EvalGraph = memo(function EvalGraph({ positions: all, moves, labels, current, onGo, player }: Props) {
+  const positions = useMemo(
+    () => (player === "black" ? all.map((p) => ({ ...p, score: { cp: 0 - p.score.cp, mate: 0 - p.score.mate } })) : all),
+    [all, player],
+  );
+  const whose = player ? "Your" : "White\u2019s";
   const [hover, setHover] = useState<number | null>(null);
   const pts = useMemo(() => graphPoints(positions), [positions]);
   const shown = hover ?? current;
   const p = shown === null ? undefined : pts[shown];
   const text = (i: number) =>
-    `${labels[i]}, evaluation ${scoreText(positions[i].score)}, White's winning chances ${Math.round(pts[i].win)}%`;
+    `${labels[i]}, evaluation ${scoreText(positions[i].score)}, ${whose} winning chances ${Math.round(pts[i].win)}%`;
 
   const under = (e: PointerEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -46,7 +54,7 @@ export const EvalGraph = memo(function EvalGraph({ positions, moves, labels, cur
   return (
     <figure className="an-graph">
       <figcaption>
-        <span className="muted">White’s winning chances</span>
+        <span className="muted">{whose} winning chances</span>
         {p && (
           <span className="num">
             {labels[p.index]} <b>{Math.round(p.win)}%</b> ({scoreText(positions[p.index].score)})

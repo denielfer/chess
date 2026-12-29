@@ -1,0 +1,83 @@
+.sy-page { max-width: 1100px; margin: 0 auto; display: grid; gap: 18px; }
+.sy-page p { margin: 0; }
+.sy-part { display: grid; gap: 10px; }
+.sy-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.sy-list li { display: grid; }
+.sy-card { display: grid; grid-template-rows: auto auto 1fr auto; gap: 4px; padding: 14px 16px; text-align: left; background: var(--panel); }
+.sy-title { display: flex; align-items: baseline; gap: 10px; }
+.sy-title strong { flex: 1; font-size: 17px; }
+.sy-start { color: var(--accent); }
+.sy-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; font-size: 13px; }
+
+.sy-carlsen { max-width: 640px; }
+.sy-table { width: 100%; margin: 10px 0 12px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.sy-table th, .sy-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: right; }
+.sy-table th { color: var(--muted); font-size: 13px; font-weight: 400; }
+.sy-table :is(th, td):nth-child(1) { width: 32px; padding-left: 0; }
+.sy-table :is(th, td):nth-child(2) { text-align: left; }
+.sy-table :is(th, td):last-child { padding-right: 0; }
+.sy-link { padding: 0; border: 0; background: none; color: var(--accent); text-align: left; }
+.sy-link:hover { text-decoration: underline; }
+.sy-about { font-size: 13px; }
+
+/* Same proportions as the puzzles page: no player bars, so the board may be larger. */
+.sy-layout { --board: min(calc(100vh - 90px), calc(100vw - 420px)); }
+.layout.sy-layout { grid-template-columns: var(--board) minmax(320px, 440px); }
+/* The page scrolls in some states and not in others: its bar must not change the width. */
+.page:has(.sy-layout) { scrollbar-gutter: stable; }
+.sy-board { position: sticky; top: 0; width: 100%; }
+.sy-side { display: grid; gap: 12px; min-width: 0; }
+.sy-head { display: flex; align-items: center; gap: 12px; }
+.sy-side button[aria-disabled="true"] { opacity: .45; cursor: default; border-color: var(--line); }
+
+.sy-lesson { display: grid; gap: 12px; }
+/* Room for the longest usual comment, so the buttons stay where they are from move to move. */
+.sy-text { display: grid; align-content: start; gap: 8px; min-height: 5.8em; }
+.sy-text p { margin: 0; }
+.sy-text strong { color: var(--accent); font-weight: 600; }
+.sy-moves { display: flex; flex-wrap: wrap; align-content: start; gap: 2px 4px; margin: 0; padding: 0; list-style: none; }
+.sy-moves li { display: flex; align-items: center; gap: 1px; }
+.sy-moves button, .sy-played { padding: 2px 6px; border: 1px solid transparent; }
+.sy-moves button { background: none; }
+.sy-moves button[aria-current] { background: var(--raised); border-color: var(--accent); }
+
+.sy-lines { display: grid; gap: 6px; }
+.sy-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 4px; }
+.sy-group { display: grid; gap: 4px; }
+.sy-group h4 { margin: 6px 0 0; font-size: 13px; font-weight: 400; }
+.sy-line { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; background: none; text-align: left; }
+.sy-line[aria-current] { background: var(--raised); border-color: var(--accent); }
+.sy-learned { color: var(--good); font-size: 13px; }
+
+.sy-part-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.sy-card:disabled { cursor: default; }
+.sy-back { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.sy-goal { margin: 4px 0 0; }
+/* Nothing below the list moves while the game goes on, nor when a mark arrives after its move. */
+.sy-moves.sy-rows { display: grid; grid-template-columns: 3em 1fr 1fr; grid-auto-rows: 30px; align-items: center; gap: 0 4px; height: 150px; overflow-y: auto; scrollbar-gutter: stable; }
+.sy-rows li { display: contents; }
+.sy-rows .num { grid-column: 1; }
+.sy-rows :is(button, .sy-played) { justify-self: start; white-space: nowrap; }
+.sy-rows .sy-white :is(button, .sy-played) { grid-column: 2; }
+.sy-rows .sy-black :is(button, .sy-played) { grid-column: 3; }
+.sy-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sy-actions .sy-stop { grid-column: 1 / -1; }
+.sy-lesson progress { width: 100%; accent-color: var(--accent); }
+.sy-advice ul { display: grid; gap: 8px; margin: 10px 0 0; padding-left: 18px; }
+.sy-result { display: grid; gap: 10px; }
+.sy-result p, .sy-result h4 { margin: 0; }
+.sy-result .sy-text { min-height: 0; }
+.sy-text .sy-good { color: var(--good); }
+/* Room for two lines, so the buttons stay where they are from move to move. */
+.sy-review { display: grid; gap: 8px; }
+.sy-review p { min-height: 2.9em; }
+.sy-turns { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.sy-turns li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.sy-turn { background: none; text-align: left; }
+.sy-turn[aria-current] { background: var(--raised); border-color: var(--accent); }
+
+@media (max-width: 760px) {
+  .sy-layout { --board: min(calc(100vw - 60px), calc(100vh - 90px)); }
+  .layout.sy-layout { grid-template-columns: minmax(0, var(--board)); }
+  .sy-board { position: static; }
+}
