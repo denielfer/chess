@@ -171,6 +171,12 @@ export function nextTask(tasks: Task[], p: Progress, random: () => number = Math
   return [...(open.length ? open : tasks)].sort((a, b) => p.seen.indexOf(a.id) - p.seen.indexOf(b.id))[0];
 }
 
+/** What follows `current`, which must not come back at once, not even as the only line learned. */
+export function taskAfter(current: string | undefined, mode: Mode, tasks: Task[], learned: Set<string>, p: Progress, random?: () => number): Task {
+  const others = tasks.filter((t) => t.id !== current);
+  return nextTask(mode === "opening" ? openingPool(others, learned, p) : others, p, random);
+}
+
 export const see = (p: Progress, id: string): Progress => ({ ...p, seen: [...p.seen.filter((x) => x !== id), id] });
 export const pass = (p: Progress, id: string): Progress => (p.done.includes(id) ? p : { ...p, done: [...p.done, id] });
 

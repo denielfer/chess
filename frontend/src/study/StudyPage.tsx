@@ -4,7 +4,7 @@ import { parseSetup } from "../play/setup";
 import { CarlsenList } from "./CarlsenList";
 import { linesOf, OPENINGS, sidesOf } from "./lines";
 import {
-  nextTask, openingPool, openingTask, pass, readProgress, saveProgress, see, tasksOf, type Mode, type Progress, type Task,
+  openingTask, pass, readProgress, saveProgress, see, taskAfter, tasksOf, type Mode, type Progress, type Task,
 } from "./middlegame";
 import { MiddlegamePart } from "./MiddlegamePart";
 import { OpeningView } from "./OpeningView";
@@ -69,11 +69,7 @@ export function StudyPage({ settings, active, onAnalyse }: StudyPageProps) {
     keep(see(progress, task.id));
     setTraining({ task, run: (training?.run ?? 0) + 1 });
   };
-  const next = (mode: Mode) => {
-    const all = mode === "opening" ? openingPool(tasks.opening, learned, progress) : tasks[mode];
-    const others = all.filter((t) => t.id !== training?.task.id);
-    train(nextTask(others.length ? others : all, progress));
-  };
+  const next = (mode: Mode) => train(taskAfter(training?.task.id, mode, tasks[mode], learned, progress));
 
   return (
     <>
