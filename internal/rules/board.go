@@ -106,6 +106,19 @@ func (b Board) Key() string {
 	return string(k[:])
 }
 
+// Passant is the square where a pawn can be taken in passing now, or "". Key leaves it out.
+func (b Board) Passant() string {
+	if b.passant < 0 {
+		return ""
+	}
+	for _, m := range b.Legal() {
+		if m.To == b.passant && lower(b.squares[m.From]) == 'p' && m.From%8 != m.To%8 {
+			return squareName(m.To)
+		}
+	}
+	return ""
+}
+
 var (
 	knightSteps = [][2]int{{1, 2}, {2, 1}, {2, -1}, {1, -2}, {-1, -2}, {-2, -1}, {-2, 1}, {-1, 2}}
 	straight    = [][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}

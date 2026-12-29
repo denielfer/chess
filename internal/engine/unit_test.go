@@ -355,3 +355,31 @@ func TestNewGameDetection(t *testing.T) {
 		}
 	}
 }
+
+func TestSeenEnough(t *testing.T) {
+	t.Parallel()
+	seen := func(depth, moveTimeMs, reached int) seenEval {
+		return seenEval{eval: model.PositionEval{Best: "e2e4", Depth: reached}, depth: depth, moveTimeMs: moveTimeMs}
+	}
+	for _, c := range []struct {
+		name              string
+		seen              seenEval
+		depth, moveTimeMs int
+		want              bool
+	}{
+		{"depth reached", seen(24, 0, 24), 16, 200, true},
+		{"depth not reached", seen(24, 0, 12), 24, 0, false},
+		{"same limits, out of time", seen(16, 200, 11), 16, 200, true},
+		{"more time, depth not reached", seen(0, 1000, 14), 16, 200, true},
+		{"more time, but told to stop at less depth", seen(10, 1000, 10), 16, 200, false},
+		{"less time, depth not reached", seen(0, 100, 11), 16, 200, false},
+		{"less time", seen(16, 200, 11), 0, 1000, false},
+		{"no time limit, depth reached", seen(24, 0, 24), 0, 1000, true},
+		{"no time limit, got stuck", seen(24, 0, 12), 0, 1000, false},
+		{"no legal move", seenEval{depth: 0, moveTimeMs: 50}, 24, 0, true},
+	} {
+		if got := c.seen.enough(c.depth, c.moveTimeMs); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}

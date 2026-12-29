@@ -3,6 +3,7 @@ import { engine, errorText, library, type EngineStatus, type Game, type Settings
 import { PlayPage } from "./play/PlayPage";
 import { AnalysisPage } from "./analysis/AnalysisPage";
 import { PuzzlesPage } from "./puzzles/PuzzlesPage";
+import { StudyPage } from "./study/StudyPage";
 import { GamesPage } from "./games/GamesPage";
 import { SettingsPage } from "./settings/SettingsPage";
 
@@ -10,6 +11,7 @@ const PAGES = [
   ["play", "Play"],
   ["analysis", "Analysis"],
   ["puzzles", "Puzzles"],
+  ["study", "Study"],
   ["games", "Games"],
   ["settings", "Settings"],
 ] as const;
@@ -60,6 +62,7 @@ export default function App() {
         {view("play", <PlayPage settings={settings} active={page === "play"} onAnalyse={analyse} onSettings={setSettings} />)}
         {view("analysis", <AnalysisPage settings={settings} active={page === "analysis"} target={target} />)}
         {view("puzzles", <PuzzlesPage settings={settings} active={page === "puzzles"} />)}
+        {view("study", <StudyPage settings={settings} active={page === "study"} onAnalyse={analyse} />)}
         {view("games", <GamesPage active={page === "games"} onOpen={analyse} />)}
         {view("settings", <SettingsPage settings={settings} onChange={setSettings} onStatus={setStatus} />)}
       </main>
