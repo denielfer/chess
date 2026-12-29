@@ -455,7 +455,7 @@ export const E4: OpeningText[] = [
         moves: `e4 {Takes the centre and opens the way for the bishop and the queen.} e5 {Black takes an equal share of the centre.}
           f4 {Offers a pawn to pull Black's e-pawn away from the centre.} exf4 {Accepts.}
           Nf3 {Develops and stops ...Qh4+.} g5 {Defends the pawn on f4.}
-          h4 {Attacks the pawns before ...Bg7 and ...h6 make them solid.} g4
+          h4 {Attacks the pawns before ...Bg7 and ...h6 make them solid.} g4 {Keeps the h-file closed and pushes the knight away.}
           Ne5 {The knight is strong here and attacks g4.} d6 {Pushes the knight away from the centre.}
           Nxg4 {Wins one pawn back.} Nf6 {Offers a trade to open lines.}
           Nxf6+ {The simplest: White has moved this knight often enough.} Qxf6
@@ -540,7 +540,7 @@ export const E4: OpeningText[] = [
         name: "Decline it: 2... Bc5",
         about: "No pawn, no risk. The bishop makes castling hard for White.",
         moves: `e4 e5 f4
-          Bc5 {Develops and sets a trap: if White takes on e5, ...Qh4+ wins.} Nf3
+          Bc5 {Develops and sets a trap: if White takes on e5, ...Qh4+ wins.} Nf3 {Develops and stops the check on h4. Now taking on e5 is a threat.}
           d6 {Defends e5. The bishop keeps its diagonal.} Nc3
           Nf6 {Normal development.} Bc4
           Nc6 {Both knights and the bishop are on good squares.} d3

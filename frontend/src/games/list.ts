@@ -1,9 +1,15 @@
-// The game list without the screen: how a row reads, filters and totals.
+// The game list without the screen: how a row reads, filters, order and totals.
 import type { Game, GameSummary } from "../api";
 import type { PgnInfo } from "../shared/chess";
 
 export type Kind = "won" | "lost" | "draw" | "unfinished" | "imported";
 export type ResultFilter = "all" | Kind;
+/** "" as the opponent means all of them. */
+export interface Filter { text: string; opponent: string; result: ResultFilter }
+
+export type SortKey = "date" | "moves" | "accuracy";
+/** down: the newest, the longest or the most accurate game first. */
+export interface Sort { key: SortKey; down: boolean }
 
 /** The game from the player's side. Imported games have no player. */
 export function kindOf(g: Pick<GameSummary, "playerColor" | "result">): Kind {
@@ -20,17 +26,47 @@ export function resultText(g: Pick<GameSummary, "playerColor" | "result">): stri
   return { "1-0": "White won", "0-1": "Black won", "1/2-1/2": "Draw" }[g.result] ?? "No result";
 }
 
+/** The other player of a game of one's own; "" for an imported game. */
+export const opponentOf = (g: Pick<GameSummary, "playerColor" | "white" | "black">): string =>
+  g.playerColor === "white" ? g.black : g.playerColor === "black" ? g.white : "";
+
+/** Every opponent once, by name, with numbers in their own order. */
+export const opponentsOf = (games: GameSummary[]): string[] =>
+  [...new Set(games.map(opponentOf))].filter(Boolean).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
+/** The player's accuracy or, in an imported game, White's and Black's. Empty before a review. */
+export function accuraciesOf(g: GameSummary): number[] {
+  if (!g.reviewed) return [];
+  if (g.playerColor === "white") return [g.whiteAccuracy];
+  return g.playerColor === "black" ? [g.blackAccuracy] : [g.whiteAccuracy, g.blackAccuracy];
+}
+
 const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 /** Every word must appear in the names or the reason; accents and case do not matter. */
-export function filterGames(games: GameSummary[], text: string, result: ResultFilter): GameSummary[] {
+export function filterGames(games: GameSummary[], { text, opponent, result }: Filter): GameSummary[] {
   const words = plain(text).split(/\s+/).filter(Boolean);
-  if (!words.length && result === "all") return games;
+  if (!words.length && !opponent && result === "all") return games;
   return games.filter((g) => {
     if (result !== "all" && kindOf(g) !== result) return false;
+    if (opponent && opponentOf(g) !== opponent) return false;
     if (!words.length) return true;
     const hay = plain(`${g.white} ${g.black} ${g.reason}`);
     return words.every((w) => hay.includes(w));
+  });
+}
+
+/** What a click on a heading asks for: another column starts from the top, the same one turns round. */
+export const nextSort = (now: Sort, key: SortKey): Sort => ({ key, down: now.key === key ? !now.down : true });
+
+/** Expects the newest game first, and keeps that order between equals. Games without a review come last in both directions. */
+export function sortGames(games: GameSummary[], { key, down }: Sort): GameSummary[] {
+  if (key === "date") return down ? games : [...games].reverse();
+  const value = (g: GameSummary) => (key === "moves" ? g.moveCount : accuraciesOf(g)[0]);
+  return [...games].sort((a, b) => {
+    const [x, y] = [value(a), value(b)];
+    if (x === undefined || y === undefined) return Number(x === undefined) - Number(y === undefined);
+    return down ? y - x : x - y;
   });
 }
 

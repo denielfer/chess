@@ -1,31 +1,41 @@
-import { lineIds, OPENINGS } from "./lines";
+import { MiniBoard } from "../shared/MiniBoard";
+import { Done } from "./Done";
+import { lineIds, OPENINGS, sideOf } from "./lines";
 import { byUse, MASTERS, percent } from "./popular";
+import { sideName } from "./practice";
+import { STARTS } from "./starts";
 import type { OpeningText } from "./types";
 
 const LIST = byUse(OPENINGS).map((opening) => ({ opening, ids: lineIds(opening) }));
 
-export function OpeningsPart({ learned, onOpen }: { learned: Set<string>; onOpen: (o: OpeningText) => void }) {
+interface Props {
+  learned: Set<string>;
+  /** Colours of the small boards. */
+  theme: string;
+  onOpen: (o: OpeningText) => void;
+}
+
+export function OpeningsPart({ learned, theme, onOpen }: Props) {
   return (
     <section className="sy-part" aria-labelledby="sy-openings">
-      <h3 id="sy-openings">Openings</h3>
-      <p className="muted">The most played first. Each one shows how to play it and how to play against it: the main line, then the alternatives.</p>
+      <div className="sy-part-head">
+        <h3 id="sy-openings">Openings</h3>
+        <p className="muted">The most played first. Each one shows how to play it and how to play against it: the main line, then the alternatives.</p>
+      </div>
       <ol className="sy-list">
-        {LIST.map(({ opening: o, ids }, i) => {
-          const done = ids.filter((id) => learned.has(id)).length;
+        {LIST.map(({ opening: o, ids }) => {
+          const [pieces, lastMove] = STARTS[o.id];
           return (
             <li key={o.id}>
-              <button className="sy-card" onClick={() => onOpen(o)}>
-                <span className="sy-title">
-                  <span className="muted num">{i + 1}</span>
+              <button className="sy-card sy-opening" onClick={() => onOpen(o)}>
+                <MiniBoard fen={pieces} lastMove={lastMove} orientation={sideOf(o)} theme={theme} />
+                <span className="sy-facts">
                   <strong>{o.name}</strong>
-                  <span className="num">{percent(MASTERS.games[o.id] / MASTERS.total)}</span>
+                  <span className="num sy-start">{o.start}</span>
+                  <span className="muted num">For {sideName(sideOf(o))}, {percent(MASTERS.games[o.id] / MASTERS.total)} of games</span>
+                  <Done done={ids.filter((id) => learned.has(id)).length} total={ids.length} what="lines" word="learned" />
                 </span>
-                <span className="num sy-start">{o.start}</span>
-                <span className="muted">{o.idea}</span>
-                <span className="sy-foot">
-                  <span>For {o.defence ? "Black" : "White"}</span>
-                  <span className="num">{done ? `${done} of ${ids.length} lines learned` : `${ids.length} lines`}</span>
-                </span>
+                <span className="muted sy-idea">{o.idea}</span>
               </button>
             </li>
           );

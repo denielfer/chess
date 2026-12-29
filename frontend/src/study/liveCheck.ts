@@ -1,7 +1,7 @@
 // Checks every move of a training game while it goes on, so that the kind of a move is known
 // right after it is played and the whole check is ready when the game stops.
 import { useEffect, useRef, useState } from "react";
-import type { GameReview, MoveReview, PositionEval } from "../api";
+import { errorText, type GameReview, type MoveReview, type PositionEval } from "../api";
 import { useReview, type ReviewJob } from "../analysis/useReview";
 import type { End } from "../play/game";
 import { turnOf, type Color } from "../shared/chess";
@@ -106,7 +106,7 @@ export function useLiveCheck(on: boolean, opponentThinks: boolean, fens: string[
     if (job?.req !== req) return;
     const check = data && checkFrom(data);
     if (check) known.current.set(job.key, { check, stage: job.deep ? 2 : 1 });
-    else setFailed({ at: moves, why: error || "The check was interrupted." });
+    else setFailed({ at: moves, why: errorText(error || "The check was interrupted.") });
     setJob(null);
   });
 

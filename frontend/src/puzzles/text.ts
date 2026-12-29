@@ -1,41 +1,50 @@
 // What the page says about the state of a puzzle.
-import { lineToSan, type Color } from "../shared/chess";
 import { Chess } from "chess.js";
-import { expectedMove, position, type PuzzleState } from "./puzzle";
+import { lineToSan, other, replay, type Color } from "../shared/chess";
+import { expectedMove, otherMate, position, type PuzzleState, type Spoiler } from "./puzzle";
 
-const side = (c: Color) => (c === "white" ? "White" : "Black");
+export const sideName = (c: Color) => (c === "white" ? "White" : "Black");
 const PIECES: Record<string, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
-const WHY = {
-  wrong: "It counts as failed because of the wrong move.",
-  hint: "It counts as failed because of the hint.",
-  solution: "It counts as failed because you asked for the solution.",
+const FOUND: Record<Spoiler, string> = {
+  wrong: "Found after a wrong move",
+  hint: "Found with a hint",
+  solution: "That was the solution",
 };
 
-export function statusText(s: PuzzleState): string {
-  const opponent = side(s.solver === "white" ? "black" : "white");
-  const settled = s.practice ? "" : " The puzzle counts as failed.";
+/** How the message looks: whose turn it is, how a move was, how the puzzle ended. */
+export type Tone = "watch" | "turn" | "right" | "wrong" | "hint" | "show" | "solved" | "failed";
+/** A line break in the detail is meant. */
+export interface Status { tone: Tone; title: string; detail: string }
+
+export function statusOf(s: PuzzleState): Status {
+  const settled = s.practice ? "" : "The puzzle counts as failed.";
+  const san = (uci: string) => lineToSan(position(s), [uci])[0];
   switch (s.phase) {
     case "intro":
-      return `Watch ${opponent}'s move.`;
+      return { tone: "watch", title: `Watch ${sideName(other(s.solver))}'s move`, detail: `You play ${sideName(s.solver)}.` };
     case "show":
-      return "Playing the solution…";
+      return { tone: "show", title: "Playing the solution", detail: settled };
     case "reply":
-      return "Right. Keep going.";
+      return { tone: "right", title: "Right", detail: "Keep going." };
     case "solve": {
-      if (s.wrong) return `${s.wrong} is not the move. Try another one.${settled}`;
+      if (s.wrong) return { tone: "wrong", title: `${san(s.wrong)} is not the move`, detail: `Try another move.\n${settled}` };
+      if (s.hint === 2) return { tone: "hint", title: `The move is ${san(expectedMove(s))}`, detail: settled };
       if (s.hint) {
-        const fen = position(s);
-        const uci = expectedMove(s);
-        if (s.hint === 2) return `The move is ${lineToSan(fen, [uci])[0]}.${settled}`;
-        const piece = new Chess(fen).get(uci.slice(0, 2) as never);
-        return `Move the ${PIECES[piece?.type ?? "p"]} on ${uci.slice(0, 2)}.${settled}`;
+        const from = expectedMove(s).slice(0, 2);
+        const piece = new Chess(position(s)).get(from as never);
+        return { tone: "hint", title: `Move the ${PIECES[piece?.type ?? "p"]} on ${from}`, detail: settled };
       }
-      return s.line.length > 1 ? "Right. Keep going." : `Your turn. Find the best move for ${side(s.solver)}.`;
+      return s.line.length > 1
+        ? { tone: "right", title: "Right", detail: "Keep going." }
+        : { tone: "turn", title: "Your turn", detail: `Find the best move for ${sideName(s.solver)}.` };
     }
-    case "done":
-      if (s.spoiled === "solution") return `That was the solution.${s.practice ? "" : " The puzzle counts as failed."}`;
-      if (s.practice) return "Solved. The first result stays.";
-      return s.spoiled ? `You found it. ${WHY[s.spoiled]}` : "Solved.";
+    case "done": {
+      if (s.spoiled) return { tone: "failed", title: FOUND[s.spoiled], detail: settled || "The first result stays." };
+      const detail = s.practice ? "The first result stays."
+        : otherMate(s) ? `The listed checkmate was ${replay(s.puzzle.fen, s.puzzle.moves).sans[s.line.length - 1]}, but yours counts too.`
+        : "At the first try.";
+      return { tone: "solved", title: "Solved", detail };
+    }
   }
 }
 
@@ -58,3 +67,6 @@ export function moveLabels(fen: string, sans: string[]): MoveLabel[] {
 }
 
 export const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "±0");
+
+/** The backend's messages have no full stop. */
+export const sentence = (s: string): string => (/[.?!…]$/.test(s) ? s : s + ".");

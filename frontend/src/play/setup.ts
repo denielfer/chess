@@ -1,15 +1,16 @@
 // Choices on the new-game screen and the form for custom opponents, without any UI.
 import type { Limit, Preset, Strength, TimeControl } from "../api";
 import type { Color } from "../shared/chess";
+import { mannerOf } from "./opponents";
 
 export const TIMES = [
-  { id: "none", label: "No clock", initialMs: 0, incrementMs: 0 },
   { id: "1+0", label: "1+0", initialMs: 60_000, incrementMs: 0 },
   { id: "3+2", label: "3+2", initialMs: 180_000, incrementMs: 2_000 },
   { id: "5+0", label: "5+0", initialMs: 300_000, incrementMs: 0 },
   { id: "10+0", label: "10+0", initialMs: 600_000, incrementMs: 0 },
   { id: "15+10", label: "15+10", initialMs: 900_000, incrementMs: 10_000 },
   { id: "30+0", label: "30+0", initialMs: 1_800_000, incrementMs: 0 },
+  { id: "none", label: "No clock", initialMs: 0, incrementMs: 0 },
 ];
 
 export interface Setup {
@@ -71,12 +72,27 @@ export function timeControlOf(s: Setup): Checked<TimeControl> {
   if (fixed) return { ok: true, value: { initialMs: fixed.initialMs, incrementMs: fixed.incrementMs } };
   const min = toNumber(s.minutes);
   const inc = toNumber(s.increment);
-  if (!(min >= 0.25 && min <= 180)) return bad("Minutes must be between 0.25 and 180.");
-  if (!(inc >= 0 && inc <= 180)) return bad("Seconds added per move must be between 0 and 180.");
+  if (!(min >= 0.25 && min <= 180)) return bad("From 0.25 to 180 minutes.");
+  if (!(inc >= 0 && inc <= 180)) return bad("From 0 to 180 seconds.");
   return { ok: true, value: { initialMs: Math.round(min * 60_000), incrementMs: Math.round(inc * 1000) } };
 }
 
+const count = (n: number, unit: string) => `${+n.toFixed(2)} ${unit}${n === 1 ? "" : "s"}`;
+
+/** What a time control means, in words. */
+export function timeText({ initialMs, incrementMs }: TimeControl): string {
+  if (!initialMs) return "Take as long as you like.";
+  const each = initialMs < 60_000 ? count(initialMs / 1000, "second") : count(initialMs / 60_000, "minute");
+  return `${each} each${incrementMs ? `, ${count(incrementMs / 1000, "second")} added per move` : ""}.`;
+}
+
+/** The same in short: "15+10". */
+export const timeLabel = ({ initialMs, incrementMs }: TimeControl): string =>
+  initialMs ? `${+(initialMs / 60_000).toFixed(2)}+${+(incrementMs / 1000).toFixed(2)}` : "no clock";
+
 export const ELO = { min: 1320, max: 3190 };
+/** The library takes no longer name. */
+export const NAME_MAX = 40;
 
 /** The opponent form. Number fields are kept as typed. */
 export interface Draft {
@@ -98,13 +114,14 @@ export const NEW_DRAFT: Draft = {
 };
 
 const within = (n: number, min: number, max: number, fallback: number) => (n >= min && n <= max ? n : fallback);
+const COPY = " (copy)";
 
 export function draftOf(p: Preset, copy: boolean): Draft {
   const { mode, elo, skill, blunderPct } = p.strength;
   return {
     id: copy ? "" : p.id,
-    name: copy ? `${p.name} (copy)` : p.name,
-    description: p.description,
+    name: copy ? `${p.name.slice(0, NAME_MAX - COPY.length)}${COPY}` : p.name,
+    description: mannerOf(p),
     mode: mode === "elo" || mode === "skill" ? mode : "full",
     elo: within(elo, ELO.min, ELO.max, NEW_DRAFT.elo),
     skill: within(skill, 0, 20, NEW_DRAFT.skill),

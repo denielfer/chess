@@ -15,6 +15,8 @@ interface Props {
   mode: Mode;
   /** Moves the learner has played. */
   own: number;
+  /** A game in Play has the engine. */
+  queued: boolean;
   /** null when none was asked for. */
   hint: Hint | null;
   /** Why the moves are not being checked. */
@@ -23,7 +25,7 @@ interface Props {
 }
 
 /** What is going on while the game lasts. */
-export function TrainingStatus({ game, mode, own, hint, failure, onRetry }: Props) {
+export function TrainingStatus({ game, mode, own, queued, hint, failure, onRetry }: Props) {
   const { pos, view, config, engineError } = game;
   if (engineError) {
     return (
@@ -33,21 +35,24 @@ export function TrainingStatus({ game, mode, own, hint, failure, onRetry }: Prop
       </div>
     );
   }
-  const turn = view !== null ? "You are looking back." : engineToMove(game) ? `${config.preset.name} is thinking.` : "Your move.";
+  const turn = view !== null ? "You are looking back."
+    : !engineToMove(game) ? "Your move."
+      : queued ? "The engine is busy with your game in Play." : `${config.preset.name} is thinking.`;
   return (
     <div className="sy-text" role="status">
-      <p><strong>{turn}</strong> {pos.check && view === null && "Check."}{hint && <HintText hint={hint} fen={pos.fens[pos.fens.length - 1]} />}</p>
-      <p>{own < ENOUGH ? `Goal: ${GOAL[mode]}` : `You have played ${own} moves. Stop and check them, or play on to the end.`}</p>
+      <p className="sy-now"><strong>{turn}</strong> {pos.check && view === null && "Check."}{hint && !hint.error && <HintText hint={hint} fen={pos.fens[pos.fens.length - 1]} />}</p>
+      <p className="sy-goal">{own < ENOUGH ? `Goal: ${GOAL[mode]}` : `You have played ${own} moves. Stop and check them, or play on to the end.`}</p>
+      {hint?.error && <p>There is no hint. {hint.error}</p>}
       {failure && <p>Your moves are not being checked. {failure}</p>}
     </div>
   );
 }
 
-function HintText({ hint: { move, depth, error, done }, fen }: { hint: Hint; fen: string }) {
+function HintText({ hint: { move, depth, done }, fen }: { hint: Hint; fen: string }) {
   return (
     <>
       {" "}Hint: {move && <strong>{lineToSan(fen, [move])[0]}</strong>}
-      {!done && (error || `${move ? "," : "looking,"} depth ${depth}…`)}
+      {!done && `${move ? "," : "looking,"} depth ${depth}…`}
     </>
   );
 }

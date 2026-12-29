@@ -48,7 +48,7 @@ interface Drag {
 interface Drawing { pointer: number; from: string; to: string; brush: string }
 
 /** The dark squares, the same from both sides. As a shape they stay sharp at any size. */
-const DARK = Array.from({ length: 32 }, (_, i) => `M${(i % 4) * 2 + (i % 8 < 4 ? 1 : 0)} ${Math.floor(i / 4)}h1v1h-1z`).join("");
+export const DARK = Array.from({ length: 32 }, (_, i) => `M${(i % 4) * 2 + (i % 8 < 4 ? 1 : 0)} ${Math.floor(i / 4)}h1v1h-1z`).join("");
 const NONE: string[] = [];
 const FILES = [..."abcdefgh"];
 /** Pixels before a press becomes a drag. */
@@ -108,10 +108,24 @@ export function Board(p: BoardProps) {
     }
   };
 
-  // A new position: a waiting premove is played if it is legal and dropped if not.
-  const wasPremoving = useRef(false);
   const waiting = useRef(premove);
   waiting.current = premove;
+  const letGo = () => {
+    drag.current = null;
+    setDragging(null);
+    setSelected(null);
+    setOver(null);
+  };
+  // This comes before the effect of a new position, which would still play the premove.
+  useEffect(() => {
+    letGo();
+    waiting.current = null;
+    setPremove(null);
+    setPromo(null);
+  }, [p.syncKey]);
+
+  // A new position: a waiting premove is played if it is legal and dropped if not.
+  const wasPremoving = useRef(false);
   useEffect(() => {
     setPromo(null);
     setDrawn((old) => (old.length ? [] : old));
@@ -125,21 +139,20 @@ export function Board(p: BoardProps) {
     if (mine && dests.get(next[0])?.includes(next[1])) play(next[0], next[1], true);
   }, [p.fen, p.movable, premoving]);
 
-  const letGo = () => {
-    drag.current = null;
-    setDragging(null);
-    setSelected(null);
-    setOver(null);
-  };
-  useEffect(() => {
-    letGo();
-    setPremove(null);
-    setPromo(null);
-  }, [p.syncKey]);
   // The piece in hand was captured, or the board became look-only.
   useEffect(() => {
     if (drag.current && !active) letGo();
   }, [active]);
+  useEffect(() => {
+    if (!promo) return;
+    const press = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !root.current?.getClientRects().length) return; // not from a hidden page
+      e.preventDefault(); // the page has its own use for it
+      setPromo(null);
+    };
+    window.addEventListener("keydown", press, true);
+    return () => window.removeEventListener("keydown", press, true);
+  }, [promo]);
 
   /** Pointer position on the board, as fractions of its size. Measured each time: the board may have moved. */
   const locate = (e: PointerEvent) => {
@@ -185,6 +198,8 @@ export function Board(p: BoardProps) {
       return;
     }
     e.preventDefault();
+    // That also keeps the focus where it was, and a list would go on taking the arrow keys.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     capture(e);
     drag.current = { pointer: e.pointerId, id: piece.id, x: e.clientX, y: e.clientY, moving: false, again: active?.id === piece.id };
     setSelected({ square, id: piece.id });
@@ -192,12 +207,15 @@ export function Board(p: BoardProps) {
 
   const onPointerMove = (e: PointerEvent) => {
     if (drawing?.pointer === e.pointerId) {
+      if (!(e.buttons & 2)) return setDrawing(null); // its release never got here
       const to = under(e);
       if (to && to !== drawing.to) setDrawing({ ...drawing, to });
       return;
     }
     const d = drag.current;
     if (d && d.pointer !== e.pointerId) return;
+    // The right button calls the drag off. Without the left one, its release never got here.
+    if (d && (e.button === 2 || !(e.buttons & 1))) return letGo();
     if (active) setOver(under(e));
     if (!d) return;
     if (!d.moving && Math.hypot(e.clientX - d.x, e.clientY - d.y) < SLACK) return;

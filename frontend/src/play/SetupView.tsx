@@ -1,12 +1,16 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { library, type Preset } from "../api";
-import { Confirm } from "./Confirm";
+import { pieceImage } from "../shared/pieces";
+import { useWholeClicks } from "../shared/useWholeClicks";
 import { cleanStart, pickColor, startProblem, type Config } from "./game";
 import { sentence } from "./hooks";
+import { OpponentList } from "./OpponentList";
+import { tallyOf, type Tally } from "./opponents";
 import { PresetEditor } from "./PresetEditor";
-import { draftOf, NEW_DRAFT, parseSetup, strengthText, timeControlOf, TIMES, type Draft, type Setup } from "./setup";
+import { parseSetup, timeControlOf, TIMES, timeText, type Draft, type Setup } from "./setup";
 
 const STORE = "chess.play.setup";
+const SIDES = [["white", "White", ["wk"]], ["black", "Black", ["bk"]], ["random", "Random", ["wk", "bk"]]] as const;
 
 function remembered(): Setup {
   try {
@@ -16,13 +20,32 @@ function remembered(): Setup {
   }
 }
 
-export function SetupView({ onStart, notice }: { onStart: (c: Config) => void; notice?: React.ReactNode }) {
+interface Props {
+  /** False while a game or another page is on the screen. */
+  active: boolean;
+  /** Games saved since the start: a new one changes the record. */
+  saved: number;
+  theme: string;
+  notice?: ReactNode;
+  onStart: (c: Config) => void;
+}
+
+export function SetupView({ active, saved, theme, notice, onStart }: Props) {
   const [setup, setSetup] = useState(remembered);
   const [presets, setPresets] = useState<Preset[] | null>(null);
+  const [tallies, setTallies] = useState<Map<string, Tally>>(new Map());
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const id = useId();
+  const position = useRef<HTMLDivElement>(null);
+  /** In a low window "Save opponent" stands where "Duplicate" was. */
+  const wholeClick = useWholeClicks(draft);
   const set = (change: Partial<Setup>) => setSetup((s) => ({ ...s, ...change }));
+
+  // In a low window the field would open below the edge.
+  useEffect(() => {
+    if (setup.customStart) position.current?.scrollIntoView({ block: "nearest" });
+  }, [setup.customStart]);
 
   useEffect(() => {
     try {
@@ -42,19 +65,28 @@ export function SetupView({ onStart, notice }: { onStart: (c: Config) => void; n
   }, []);
   useEffect(() => void load(), [load]);
 
+  useEffect(() => {
+    if (!active) return;
+    // The Games page says so when the games cannot be read. Here only the numbers are missing.
+    library.ListGames().then((l) => setTallies(tallyOf(l ?? [])), () => undefined);
+  }, [active, saved]);
+
   const chosen = presets?.find((p) => p.id === setup.presetId) ?? presets?.[0];
   const time = timeControlOf(setup);
   const fenIssue = setup.customStart ? startProblem(setup.fen) : null;
 
   const remove = async (p: Preset) => {
+    const before = presets?.[presets.indexOf(p) - 1];
     try {
       await library.DeletePreset(p.id);
+      if (before) set({ presetId: before.id });
       await load();
     } catch (e) {
       setError(sentence(e));
     }
   };
-  const start = () => {
+  const start = (e: FormEvent) => {
+    e.preventDefault();
     if (!chosen || !time.ok || fenIssue) return;
     onStart({
       preset: chosen,
@@ -65,7 +97,7 @@ export function SetupView({ onStart, notice }: { onStart: (c: Config) => void; n
   };
 
   return (
-    <div className="play-setup">
+    <div className="play-setup" hidden={!active} onClickCapture={wholeClick}>
       {draft ? (
         <PresetEditor
           initial={draft}
@@ -77,118 +109,87 @@ export function SetupView({ onStart, notice }: { onStart: (c: Config) => void; n
           }}
         />
       ) : (
-        <section className="panel play-opponents" aria-labelledby={id + "opponent"}>
-          <div className="play-head">
-            <h2 id={id + "opponent"}>Opponent</h2>
-            <button type="button" onClick={() => setDraft(NEW_DRAFT)}>New opponent</button>
-          </div>
-          {error && (
-            <div className="play-error row" role="alert">
-              <span>{error}</span>
-              <button type="button" onClick={load}>Reload the list</button>
-            </div>
-          )}
-          {!presets && !error && <p className="muted">Loading opponents…</p>}
-          {presets?.length === 0 && <p className="muted">There are no opponents yet. Create one to start.</p>}
-          <div className="play-presets" role="radiogroup" aria-labelledby={id + "opponent"}>
-            {presets?.map((p) => (
-              <div key={p.id} className="play-preset">
-                <label>
-                  <input
-                    type="radio" name={id + "preset"} checked={p.id === chosen?.id}
-                    onChange={() => set({ presetId: p.id })}
-                  />
-                  <span>
-                    <strong>{p.name}</strong>
-                    {!p.builtIn && <span className="muted"> (yours)</span>}
-                    {p.description && <span className="play-preset-text">{p.description}</span>}
-                    <span className="play-preset-text muted">{strengthText(p.strength, p.limit)}</span>
-                  </span>
-                </label>
-                {p.id === chosen?.id && (
-                  <div className="row">
-                    <button type="button" onClick={() => setDraft(draftOf(p, true))}>Duplicate</button>
-                    {!p.builtIn && (
-                      <>
-                        <button type="button" onClick={() => setDraft(draftOf(p, false))}>Edit</button>
-                        <Confirm
-                          label="Delete" question={`Delete ${p.name}?`} yes="Delete" no="Keep"
-                          onYes={() => void remove(p)}
-                        />
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
+        <OpponentList
+          presets={presets}
+          error={error}
+          tallies={tallies}
+          chosen={chosen}
+          form={id + "form"}
+          onChoose={(presetId) => set({ presetId })}
+          onDraft={setDraft}
+          onDelete={(p) => void remove(p)}
+          onReload={load}
+        />
       )}
 
-      <section className="panel play-options" aria-labelledby={id + "game"}>
+      <form id={id + "form"} className="panel play-form play-options" aria-labelledby={id + "game"} onSubmit={start}>
         <h2 id={id + "game"}>New game</h2>
-        <fieldset className="play-field">
-          <legend>You play</legend>
-          <div className="play-choices">
-            {([["white", "White"], ["black", "Black"], ["random", "Random"]] as const).map(([c, label]) => (
-              <button key={c} type="button" aria-pressed={setup.color === c} onClick={() => set({ color: c })}>
-                {label}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-        <fieldset className="play-field">
-          <legend>Time: minutes + seconds per move</legend>
-          <div className="play-choices num">
-            {[...TIMES, { id: "custom", label: "Custom" }].map((t) => (
-              <button key={t.id} type="button" aria-pressed={setup.time === t.id} onClick={() => set({ time: t.id })}>
-                {t.label}
-              </button>
-            ))}
-          </div>
-          {setup.time === "custom" && (
-            <div className="play-limits">
-              <div className="play-field">
-                <label htmlFor={id + "min"}>Minutes</label>
-                <input
-                  id={id + "min"} inputMode="decimal" maxLength={8} value={setup.minutes} aria-invalid={!time.ok}
-                  onChange={(e) => set({ minutes: e.target.value })}
-                />
-              </div>
-              <div className="play-field">
-                <label htmlFor={id + "inc"}>Seconds added</label>
-                <input
-                  id={id + "inc"} inputMode="decimal" maxLength={8} value={setup.increment} aria-invalid={!time.ok}
-                  onChange={(e) => set({ increment: e.target.value })}
-                />
-              </div>
+        <div className="play-fields">
+          <fieldset className="play-field">
+            <legend>You play</legend>
+            <div className="play-sides">
+              {SIDES.map(([side, label, kings]) => (
+                <button key={side} type="button" aria-pressed={setup.color === side} onClick={() => set({ color: side })}>
+                  <span className={`play-king ${side} theme-${theme}`}>
+                    {kings.map((k) => <img key={k} src={pieceImage(k)} alt="" draggable={false} />)}
+                  </span>
+                  {label}
+                </button>
+              ))}
             </div>
-          )}
-          {!time.ok && <p className="play-error" role="alert">{time.problem}</p>}
-        </fieldset>
-        <div className="play-field">
-          <label className="play-check">
-            <input type="checkbox" checked={setup.customStart} onChange={(e) => set({ customStart: e.target.checked })} />
-            Start from a custom position
-          </label>
-          {setup.customStart && (
-            <>
-              <input
-                className="play-fen" aria-label="Position in FEN" aria-describedby={id + "fen"} spellCheck={false}
-                maxLength={200} placeholder="FEN" value={setup.fen} aria-invalid={!!fenIssue}
-                onChange={(e) => set({ fen: e.target.value })}
-              />
-              <p id={id + "fen"} className={fenIssue && setup.fen.trim() ? "play-error" : "muted play-hint"}>
-                {fenIssue ?? "This position can be played."}
-              </p>
-            </>
-          )}
+          </fieldset>
+          <fieldset className="play-field">
+            <legend>Time</legend>
+            <div className="play-times num">
+              {[...TIMES, { id: "custom", label: "Custom" }].map((t) => (
+                <button key={t.id} type="button" aria-pressed={setup.time === t.id} onClick={() => set({ time: t.id })}>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <div className="play-time">
+              {setup.time === "custom" && (
+                <>
+                  <input
+                    aria-label="Minutes" aria-describedby={id + "time"} inputMode="decimal" maxLength={8}
+                    value={setup.minutes} aria-invalid={!time.ok} onChange={(e) => set({ minutes: e.target.value })}
+                  />
+                  +
+                  <input
+                    aria-label="Seconds added per move" aria-describedby={id + "time"} inputMode="decimal" maxLength={8}
+                    value={setup.increment} aria-invalid={!time.ok} onChange={(e) => set({ increment: e.target.value })}
+                  />
+                </>
+              )}
+              <span id={id + "time"} className={time.ok ? "muted" : "play-bad"} role={time.ok ? undefined : "alert"}>
+                {!time.ok ? time.problem : setup.time === "custom" ? "minutes + seconds per move" : timeText(time.value)}
+              </span>
+            </div>
+          </fieldset>
+          <div ref={position} className="play-field">
+            <label className="play-check">
+              <input type="checkbox" checked={setup.customStart} onChange={(e) => set({ customStart: e.target.checked })} />
+              Start from a custom position
+            </label>
+            {setup.customStart && (
+              <>
+                <input
+                  aria-label="Position in FEN" aria-describedby={id + "fen"} spellCheck={false}
+                  maxLength={200} placeholder="FEN" value={setup.fen} aria-invalid={!!fenIssue}
+                  onChange={(e) => set({ fen: e.target.value })}
+                />
+                <p id={id + "fen"} className={fenIssue && setup.fen.trim() ? "play-bad" : "muted play-hint"}>
+                  {fenIssue ?? "This position can be played."}
+                </p>
+              </>
+            )}
+          </div>
         </div>
         {notice}
-        <button type="button" className="primary play-start" disabled={!chosen || !time.ok || !!fenIssue} onClick={start}>
+        <button className="primary play-start" disabled={!chosen || !time.ok || !!fenIssue} title={chosen?.name}>
           {chosen ? `Play against ${chosen.name}` : "Play"}
         </button>
-      </section>
+      </form>
     </div>
   );
 }

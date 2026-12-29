@@ -1,12 +1,16 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { Settings } from "../api";
 import { Board, type Mark } from "../shared/Board";
 import { lineToSan, replay, START_FEN } from "../shared/chess";
+import { Icon } from "../shared/Icon";
+import { plainKey } from "../shared/keys";
 import { moveSounds, play, playStep, stepSounds } from "../shared/sound";
+import { Head } from "./Head";
 import { linesOf, sideOf, sidesOf, type Line } from "./lines";
 import { Moves } from "./Moves";
 import { begin, finished, learned as isLearned, reduce, sideName, sisterLine, toMove, type Practice } from "./practice";
 import type { OpeningText } from "./types";
+import { stepTo, useKeys } from "./useKeys";
 
 interface Props {
   opening: OpeningText;
@@ -70,7 +74,17 @@ export function OpeningView({ opening, firstLine, settings, active, learned, onL
   }, [drill]);
 
   usePracticeSounds(drill, sans, settings);
-  useKeys(active && !practising, ply, total, go);
+  useKeys(active, (e) => {
+    if (!plainKey(e)) return false;
+    if (drill) {
+      if (e.key.toLowerCase() !== "h") return false;
+      dispatch({ type: "hint" });
+      return true;
+    }
+    const to = stepTo(e.key, ply, total);
+    if (to !== undefined) go(to);
+    return to !== undefined;
+  });
 
   const marks = useMemo<Mark[]>(() => {
     if (!drill?.hint) return [];
@@ -78,6 +92,12 @@ export function OpeningView({ opening, firstLine, settings, active, learned, onL
     const orig = uci.slice(0, 2);
     return [drill.hint === 2 ? { orig, dest: uci.slice(2, 4), brush: "green" } : { orig, brush: "green" }];
   }, [drill]);
+
+  const done = view === total;
+
+  // In a low window the text scrolls. What comes next is read from its start.
+  const told = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { told.current!.scrollTop = 0; }, [line, ply, drill]);
 
   return (
     <div className="layout sy-layout">
@@ -98,52 +118,74 @@ export function OpeningView({ opening, firstLine, settings, active, learned, onL
       </div>
 
       <div className="sy-side">
-        <header className="sy-head">
-          <button onClick={onBack}>All openings</button>
-          <h2>{opening.name}</h2>
-        </header>
+        <Head back="All openings" title={opening.name} onBack={onBack} />
 
         <section className="panel sy-lesson" aria-label="Lesson">
           <h3>{line.name}</h3>
-          {drill ? (
-            <Drill state={drill} lines={lines} onHint={() => dispatch({ type: "hint" })} onRestart={() => dispatch({ type: "restart" })} onRead={read} onPlayOn={onPlayOn && (() => onPlayOn(line))} />
-          ) : (
-            <>
-              <div className="sy-text" role="status">
-                {ply === 0 ? <p>{line.about}</p> : <Why line={line} ply={ply} />}
-                {ply === total && <p><strong>What now?</strong> {line.plan}</p>}
-              </div>
-              <Moves startFen={START_FEN} sans={sans} view={ply} onGo={go} />
-              <div className="row">
-                <button aria-disabled={ply === 0} onClick={() => go(ply - 1)}>Previous move</button>
-                <button className={ply < total ? "primary" : undefined} aria-disabled={ply === total} onClick={() => go(ply + 1)}>Next move</button>
-                <button className={ply === total ? "primary" : undefined} onClick={start}>Practise</button>
-                {ply === total && onPlayOn && <button onClick={() => onPlayOn(line)}>Play on from here</button>}
-              </div>
-            </>
-          )}
+          <div className="sy-text sy-told">
+            <div role="status" ref={told}>{drill ? <DrillText state={drill} lines={lines} /> : <Told line={line} ply={ply} />}</div>
+            {/* Unseen. The end of a line has the most to say, and its room is kept from the start. */}
+            <div aria-hidden="true"><Told line={line} ply={total} /></div>
+          </div>
+          {drill ? <Moves startFen={START_FEN} sans={sans.slice(0, view)} view={view} />
+            : <Moves wrap startFen={START_FEN} sans={sans} view={ply} onGo={go} />}
+          {/* The same four places in the lesson and in the practice. The keys keep the focus on the way between the two. */}
+          <div className="sy-actions">
+            {drill ? (
+              <>
+                <button key="hint" className="with-icon" aria-disabled={!toMove(drill) || drill.hint === 2} title="The piece, then the move (H)" onClick={() => dispatch({ type: "hint" })}>
+                  <Icon name="bulb" />{drill.hint === 0 ? "Hint" : "Show the move"}
+                </button>
+                <button key="again" className={done && drill.slips ? "with-icon primary" : "with-icon"} onClick={() => dispatch({ type: "restart" })}><Icon name="again" />Start again</button>
+                <button key="mode" className="with-icon" onClick={() => read(drill.ply)}><Icon name="study" />Back to the lesson</button>
+              </>
+            ) : (
+              <>
+                <button key="previous" className="with-icon" title={"Previous move (\u2190)"} aria-disabled={ply === 0} onClick={() => go(ply - 1)}><Icon name="previous" />Previous move</button>
+                <button key="next" className={done ? "with-icon" : "with-icon primary"} title={"Next move (\u2192)"} aria-disabled={done} onClick={() => go(ply + 1)}>Next move<Icon name="next" /></button>
+                <button key="mode" className={done ? "with-icon primary" : "with-icon"} onClick={start}><Icon name="play" />Practise</button>
+              </>
+            )}
+            {onPlayOn && (
+              <button
+                className={done && drill && !drill.slips ? "with-icon primary" : "with-icon"} aria-disabled={!done}
+                title={done ? "Play this position against the engine" : "At the end of the line"} onClick={() => { if (done) onPlayOn(line); }}
+              >
+                <Icon name="forward" />Play on from here
+              </button>
+            )}
+          </div>
         </section>
 
         <section className="panel sy-lines" aria-label="Lines">
           <div className="sy-sides" role="group" aria-label="Side">
             {sidesOf(opening).map((c, i) => (
               <button key={c} aria-pressed={line.side === c} onClick={() => { if (line.side !== c) choose(sides[c][0]); }}>
-                {`${i ? "Play against it" : "Play it"} with ${sideName(c)}`}
+                {`${i ? "Against it" : "Play it"} as ${sideName(c)}`}
               </button>
             ))}
           </div>
           {lines.map((l, i) => (
-            <div key={l.id} className="sy-group">
-              {i < 2 && <h4 className="muted">{i === 0 ? "Main line" : "Alternatives"}</h4>}
-              <button className="sy-line" aria-current={l.id === line.id || undefined} onClick={() => choose(l)}>
-                <span>{l.name}</span>
-                {learned.has(l.id) && <span className="sy-learned">Learned</span>}
-              </button>
-            </div>
+            <button key={l.id} className="sy-line" aria-current={l.id === line.id || undefined} onClick={() => choose(l)}>
+              <span>{l.name}</span>
+              {i === 0 && <span className="muted sy-main">Main line</span>}
+              {/* Always there, or a long name would need another row on the day it is learned. */}
+              <span className="sy-learned" aria-hidden={!learned.has(l.id) || undefined}><Icon name="check" /><span>Learned</span></span>
+            </button>
           ))}
         </section>
       </div>
     </div>
+  );
+}
+
+/** What the lesson says after this many moves. */
+function Told({ line, ply }: { line: Line; ply: number }) {
+  return (
+    <>
+      {ply === 0 ? <p>{line.about}</p> : <Why line={line} ply={ply} />}
+      {ply === line.steps.length && <Plan line={line} />}
+    </>
   );
 }
 
@@ -154,30 +196,16 @@ function Why({ line, ply }: { line: Line; ply: number }) {
   return <p><strong className="num">{number} {san}</strong> {why}</p>;
 }
 
-interface DrillProps { state: Practice; lines: Line[]; onHint: () => void; onRestart: () => void; onRead: (ply: number) => void; onPlayOn?: () => void }
+const Plan = ({ line }: { line: Line }) => <p><strong>What now?</strong> {line.plan}</p>;
 
-function Drill({ state, lines, onHint, onRestart, onRead, onPlayOn }: DrillProps) {
-  const { line, ply, hint, wrong, slips } = state;
-  const done = finished(state);
-  const mine = toMove(state);
+function DrillText({ state, lines }: { state: Practice; lines: Line[] }) {
   const own = lastOwn(state);
   return (
     <>
-      <div className="sy-text" role="status">
-        {/* A new element each time, so that a repeated message is announced again. */}
-        <p key={state.sync}>{message(state, lines)}</p>
-        {!wrong && own > 0 && <Why line={line} ply={own} />}
-        {done && <p><strong>What now?</strong> {line.plan}</p>}
-      </div>
-      <Moves rows startFen={START_FEN} sans={line.steps.slice(0, ply).map((s) => s.san)} view={ply} />
-      <div className="row">
-        {!done && (
-          <button aria-disabled={!mine || hint === 2} onClick={onHint}>{hint === 0 ? "Hint" : "Show the move"}</button>
-        )}
-        <button className={done && slips ? "primary" : undefined} onClick={onRestart}>Start again</button>
-        {done && onPlayOn && <button className={slips ? undefined : "primary"} onClick={onPlayOn}>Play on from here</button>}
-        <button onClick={() => onRead(ply)}>Back to the lesson</button>
-      </div>
+      {/* A new element each time, so that a repeated message is announced again. */}
+      <p key={state.sync}>{message(state, lines)}</p>
+      {!state.wrong && own > 0 && <Why line={state.line} ply={own} />}
+      {finished(state) && <Plan line={state.line} />}
     </>
   );
 }
@@ -218,19 +246,4 @@ function usePracticeSounds(s: Practice | null, sans: string[], settings: Setting
     }
     // The settings only matter at the moment of a sound.
   }, [s]);
-}
-
-function useKeys(on: boolean, ply: number, total: number, go: (ply: number) => void) {
-  useEffect(() => {
-    if (!on) return;
-    const press = (e: KeyboardEvent) => {
-      const to = { ArrowLeft: ply - 1, ArrowRight: ply + 1, Home: 0, End: total }[e.key];
-      if (to === undefined || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
-      if (e.target instanceof Element && e.target.closest("input, select, textarea, [contenteditable]")) return;
-      e.preventDefault();
-      go(to);
-    };
-    window.addEventListener("keydown", press);
-    return () => window.removeEventListener("keydown", press);
-  });
 }

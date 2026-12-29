@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Puzzle } from "../api";
 import { DEFAULT_CHOICE, parseChoice, rangeProblem, toFilter } from "./filter";
-import { otherMate, reduce, start, type Action, type PuzzleState } from "./puzzle";
-import { moveLabels, signed, statusText } from "./text";
+import { replay } from "../shared/chess";
+import { asGame, judged, otherMate, reduce, start, type Action, type PuzzleState } from "./puzzle";
+import { moveLabels, sentence, signed, statusOf } from "./text";
 import { themeName, themeOptions } from "./themes";
 
 // 1... Kh8, then two rook moves by the solver, the last one mate.
@@ -40,24 +41,26 @@ describe("solving", () => {
     expect(s).toMatchObject({ phase: "solve", line: ["g8h8", "a2a7", "h8g8"] });
     s = move(s, "b1b8");
     expect(s).toMatchObject({ phase: "done", result: true, spoiled: null, view: 4 });
-    expect(statusText(s)).toBe("Solved.");
+    expect(statusOf(s)).toEqual({ tone: "solved", title: "Solved", detail: "At the first try." });
   });
 
   it("refuses a wrong move, puts the board back and fails the puzzle once", () => {
     const before = ready(TWO_MOVES);
     let s = move(before, "a2a3");
-    expect(s).toMatchObject({ phase: "solve", line: before.line, wrong: "Ra3", result: false, spoiled: "wrong" });
+    expect(s).toMatchObject({ phase: "solve", line: before.line, wrong: "a2a3", result: false, spoiled: "wrong" });
+    expect(statusOf(s)).toEqual({ tone: "wrong", title: "Ra3 is not the move", detail: "Try another move.\nThe puzzle counts as failed." });
     expect(s.sync).not.toBe(before.sync);
     s = move(s, "a2a4");
     s = move(tick(move(s, "a2a7")), "b1b8");
     expect(s).toMatchObject({ phase: "done", result: false });
-    expect(statusText(s)).toContain("wrong move");
+    expect(statusOf(s)).toEqual({ tone: "failed", title: "Found after a wrong move", detail: "The puzzle counts as failed." });
   });
 
   it("accepts another checkmate on the last move", () => {
     const s = move(ready(TWO_MATES), "c1c8");
     expect(s).toMatchObject({ phase: "done", result: true, line: ["g8h8", "c1c8"] });
     expect(otherMate(s)).toBe(true);
+    expect(statusOf(s)).toMatchObject({ tone: "solved", detail: "The listed checkmate was Rb8#, but yours counts too." });
     expect(otherMate(move(ready(TWO_MATES), "b1b8"))).toBe(false);
   });
 
@@ -81,6 +84,31 @@ describe("solving", () => {
     expect(act(intro, { type: "tick", key: 2, ply: 1 })).toBe(intro);
   });
 
+  it("says whose move it is and how the last one was", () => {
+    const tone = (s: PuzzleState) => statusOf(s).tone;
+    const s = start(TWO_MOVES, 1);
+    expect(statusOf(s)).toEqual({ tone: "watch", title: "Watch Black's move", detail: "You play White." });
+    expect(statusOf(tick(s))).toEqual({ tone: "turn", title: "Your turn", detail: "Find the best move for White." });
+    const answered = move(tick(s), "a2a7");
+    expect([answered, tick(answered)].map(tone)).toEqual(["right", "right"]);
+    expect(tone(act(s, { type: "solution" }))).toBe("show");
+  });
+
+  it("marks the square of the move just judged", () => {
+    const s = ready(TWO_MOVES);
+    expect(judged(s)).toBeNull();
+    expect(judged(move(s, "a2a3"))).toEqual({ square: "a3", right: false });
+    const answered = move(s, "a2a7");
+    expect(judged(answered)).toEqual({ square: "a7", right: true });
+    expect(judged(tick(answered))).toBeNull(); // the opponent has answered
+    const done = move(tick(answered), "b1b8");
+    expect(judged(done)).toEqual({ square: "b8", right: true });
+    expect(judged(act(done, { type: "view", ply: 2 }))).toBeNull();
+    let shown = act(s, { type: "solution" });
+    while (shown.phase === "show") shown = tick(shown);
+    expect(judged(shown)).toBeNull();
+  });
+
   it("refuses puzzles that cannot be played", () => {
     expect(() => start({ ...TWO_MOVES, moves: null }, 1)).toThrow();
     expect(() => start({ ...TWO_MOVES, moves: ["g8h8", "a2b3"] }, 1)).toThrow();
@@ -93,13 +121,13 @@ describe("hint and solution", () => {
   it("shows the piece, then the move, and fails the puzzle", () => {
     let s = act(ready(TWO_MATES), hint);
     expect(s).toMatchObject({ hint: 1, result: false, spoiled: "hint" });
-    expect(statusText(s)).toContain("Move the rook on b1.");
+    expect(statusOf(s)).toEqual({ tone: "hint", title: "Move the rook on b1", detail: "The puzzle counts as failed." });
     s = act(s, hint);
-    expect(statusText(s)).toContain("The move is Rb8#.");
+    expect(statusOf(s).title).toBe("The move is Rb8#");
     expect(act(s, hint)).toBe(s);
     s = move(s, "b1b8");
     expect(s).toMatchObject({ phase: "done", result: false, hint: 0 });
-    expect(statusText(s)).toContain("hint");
+    expect(statusOf(s)).toMatchObject({ tone: "failed", title: "Found with a hint" });
   });
 
   it("forgets the hint after the move, but not the failure", () => {
@@ -130,9 +158,20 @@ describe("the recorded result", () => {
     expect(s).toMatchObject({ phase: "intro", line: [], result: false, practice: true, spoiled: null, key: failed.key });
     s = move(tick(s), "b1b8");
     expect(s).toMatchObject({ phase: "done", result: false });
+    expect(statusOf(s)).toEqual({ tone: "solved", title: "Solved", detail: "The first result stays." });
 
     const solved = act(move(ready(TWO_MATES), "b1b8"), { type: "retry" });
     expect(move(tick(solved), "a7a1").result).toBe(true);
+  });
+});
+
+describe("as a game to analyse", () => {
+  it("has the start and the listed moves, seen from the solver's side", () => {
+    const s = move(ready(TWO_MATES), "c1c8");
+    const g = asGame(s);
+    expect(g).toMatchObject({ id: "", white: "White", black: "Black", playerColor: "white", result: "*", startFen: TWO_MATES.fen, review: null });
+    expect(replay(g.startFen, g.moves!).sans).toEqual(["Kh8", "Rb8#"]);
+    expect(asGame(ready(KNIGHT)).playerColor).toBe("black");
   });
 });
 
@@ -148,6 +187,9 @@ describe("stepping through", () => {
     const text = (fen: string, sans: string[]) => moveLabels(fen, sans).map((m) => m.number + m.san).join(" ");
     expect(text(TWO_MOVES.fen, ["Kh8", "Ra7", "Kg8", "Rb8#"])).toBe("10…Kh8 11.Ra7 Kg8 12.Rb8#");
     expect(text(KNIGHT.fen, ["Ke2", "g1=N+", "Kf2"])).toBe("67.Ke2 g1=N+ 68.Kf2");
+  });
+  it("ends a message of the backend with a full stop, once", () => {
+    expect(["Access is denied", "Try again."].map(sentence)).toEqual(["Access is denied.", "Try again."]);
   });
   it("signs the rating change", () => {
     expect([12, -8, 0].map(signed)).toEqual(["+12", "−8", "±0"]);
@@ -183,10 +225,10 @@ describe("filter", () => {
   it("turns the difficulty into ratings", () => {
     const f = (difficulty: "mine" | "easier" | "harder" | "custom", rating: number) =>
       toFilter({ difficulty, min: 700, max: 800, theme: "pin" }, rating);
-    expect(f("mine", 1500)).toEqual({ minRating: 0, maxRating: 0, theme: "pin" });
-    expect(f("easier", 1500)).toMatchObject({ minRating: 1000, maxRating: 1350 });
+    expect(f("mine", 1500)).toEqual({ minRating: 0, maxRating: 0, theme: "pin", widen: true });
+    expect(f("easier", 1500)).toMatchObject({ minRating: 1000, maxRating: 1350, widen: true });
     expect(f("harder", 1500)).toMatchObject({ minRating: 1650, maxRating: 2000 });
-    expect(f("custom", 1500)).toMatchObject({ minRating: 700, maxRating: 800 });
+    expect(f("custom", 1500)).toMatchObject({ minRating: 700, maxRating: 800, widen: false });
     for (const r of [100, 400, 2900, 3500]) {
       for (const d of ["easier", "harder"] as const) {
         const { minRating, maxRating } = f(d, r);

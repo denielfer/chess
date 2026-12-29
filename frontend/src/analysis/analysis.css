@@ -1,54 +1,76 @@
-/* Board and side panel both fit the window; only the side panel scrolls. */
-.an-page { height: 100%; }
+/*
+ * The board and its controls on the left; the engine, the moves and the review beside it, all in
+ * the height of the window. Everything has a height of its own except the list of moves, which
+ * takes what is left: going through a game moves nothing. Only when there is not even room for
+ * five rows of moves does the side column scroll.
+ */
+.an-page { height: 100%; --inset: 38px; }
 .an-layout { height: 100%; align-items: stretch; }
-@media (min-width: 700px) and (max-width: 860px) {
-  .an-page { --board: min(calc(100vh - 176px), calc(100vw - 360px)); }
-  .layout.an-layout { grid-template-columns: var(--board) minmax(280px, 440px); }
-}
-@media (max-width: 699px) {
-  .an-page, .an-layout { height: auto; }
-}
 .an-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.an-board { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.an-board { container: board / inline-size; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .an-board-row { display: flex; gap: 8px; }
 .an-board-row .board { flex: 1; min-width: 0; }
-.an-name { display: flex; align-items: center; gap: 8px; height: 26px; min-width: 0; padding-left: 38px; }
+.an-name { display: flex; align-items: center; gap: 8px; height: 26px; min-width: 0; padding-left: var(--inset); }
 .an-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.an-name .an-result { margin-left: auto; flex-shrink: 0; }
+.an-share { flex: none; font-size: 13px; }
+.an-result { flex: 0 20 auto; min-width: 3em; margin-left: auto; font-size: 14px; text-align: right; }
 .an-side-dot { flex: none; display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--muted); }
 .an-side-dot.white { background: var(--text); }
 .an-side-dot.black { background: #0d1210; }
-.an-nav { display: flex; gap: 6px; padding-left: 38px; }
-.an-icon { padding: 5px 12px; line-height: 0; }
-.an-nav { min-height: 32px; }
-.an-back { padding: 4px 12px; font-size: 14px; margin-left: auto; white-space: nowrap; }
-@media (max-width: 860px) { .an-nav { gap: 4px; } .an-nav .an-icon { padding-inline: 6px; } .an-back { padding-inline: 8px; } }
-.an-variation { padding: 8px 10px; background: var(--raised); border-left: 3px solid var(--accent); border-radius: 3px; font-size: 14px; }
-.an-branch { flex: 1 1 140px; }
-.an-tip { margin: 0; font-size: 13px; }
 
-.an-side { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; overflow: hidden auto; padding: 2px; margin: -2px; }
+/* Under the board: moving through the game, the tools, and one row for what is going on. */
+.an-bar { display: flex; justify-content: space-between; gap: 10px; padding-left: var(--inset); }
+.an-nav { display: flex; gap: 4px; }
+.an-nav button { width: 36px; height: 30px; padding: 0; display: grid; place-items: center; }
+.an-tools { display: flex; gap: 2px; }
+.an-tools > button { height: 30px; background: none; border-color: transparent; color: var(--muted); }
+.an-tools > button:hover, .an-tools > button[aria-expanded="true"] { background: var(--raised); color: var(--text); }
+.an-short { display: none; }
+.an-foot { display: flex; align-items: center; gap: 6px; height: 30px; padding-left: var(--inset); font-size: 13px; white-space: nowrap; }
+.an-foot > .an-parts { flex: 1; }
+.an-notice { flex: 1; line-height: 15px; max-height: 30px; overflow: hidden; white-space: normal; user-select: text; }
+.an-notice:empty { display: none; }
+
+.an-side { container: side / inline-size; position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; overflow: hidden auto; scrollbar-width: thin; padding: 2px; margin: -2px; }
 .an-side > * { flex: none; }
-.an-panel { padding: 10px 12px; }
-.an-panel button, .an-panel select { padding: 4px 9px; font-size: 14px; }
+.an-panel { padding: 8px 12px; }
+:is(.an-panel, .an-pop) p { margin: 0; }
 .an-check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-.an-error { margin: 6px 0; color: #f0a094; user-select: text; overflow-wrap: anywhere; }
+.an-error { color: var(--danger); user-select: text; overflow-wrap: anywhere; }
+button.an-small { padding: 3px 8px; font-size: 13px; white-space: nowrap; }
+button.an-small .icon { width: 15px; height: 15px; }
 
-.an-head { display: flex; align-items: center; gap: 10px; }
+/* One row of text in parts: a part that does not fit is left out, and not cut. */
+.an-parts { display: flex; flex-wrap: wrap; min-width: 0; height: 20px; line-height: 20px; overflow: hidden; white-space: nowrap; }
+
+/* Rare controls, over the page. */
+.an-pop { position: fixed; z-index: 40; max-width: calc(100vw - 16px); padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 28px rgb(0 0 0 / .55); font-size: 14px; animation: tip-in .12s ease-out; }
+.an-pop:focus { outline: none; }
+.an-pop select, .an-pop button { padding: 4px 9px; }
+.an-form { display: grid; grid-template-columns: auto auto; align-items: center; gap: 10px 14px; }
+.an-form .an-check, .an-form button { grid-column: 1 / -1; }
+.an-import { display: grid; gap: 8px; width: 360px; }
+.an-import textarea { width: 100%; resize: none; font-family: Consolas, monospace; font-size: 13px; }
+
+.an-head { display: flex; align-items: center; gap: 10px; height: 28px; font-size: 14px; }
 .an-score { font-size: 22px; line-height: 1.2; }
-.an-status { flex: 1; min-width: 0; font-size: 13px; }
-.an-status::first-letter { text-transform: uppercase; }
-.an-lines { list-style: none; margin: 6px 0 0; padding: 0; }
-.an-lines li { display: flex; gap: 8px; height: 26px; align-items: center; }
-.an-lines li > b { flex: 0 0 52px; font-size: 14px; }
-.an-line-moves { overflow: hidden; white-space: nowrap; min-width: 0; padding: 2px; }
-.an-options { margin-top: 8px; font-size: 14px; gap: 8px 12px; }
+.an-status { flex: 1; column-gap: 8px; font-size: 13px; }
+.an-status > :first-child::first-letter { text-transform: uppercase; }
+.an-lines { margin-top: 4px; }
+.an-lines ol { list-style: none; margin: 0; padding: 0; }
+.an-lines li { display: flex; gap: 8px; }
+.an-lines li > b { flex: 0 0 50px; font-size: 14px; line-height: 24px; }
+.an-lines p { line-height: 24px; font-size: 14px; }
+/* One row, with as many whole moves as fit. */
+.an-line-moves { flex: 1; min-width: 0; height: 24px; line-height: 24px; overflow: hidden; }
+.an-line-moves .an-pair { margin-right: 4px; }
 
-.an-panel .an-move { background: none; border: 0; border-radius: 3px; padding: 1px 4px; font-size: inherit; text-align: left; }
+.an-panel .an-move { background: none; border: 0; border-radius: 3px; padding: 1px 4px; text-align: left; }
 .an-panel .an-move:hover { background: var(--raised); }
 .an-panel .an-move:focus-visible { outline-offset: -2px; }
 .an-panel .an-move[aria-current] { background: var(--accent); color: var(--accent-ink); }
+.an-pair { white-space: nowrap; }
 .an-no { color: var(--muted); font-variant-numeric: tabular-nums; }
 .an-mark { width: 17px; height: 17px; margin-left: 4px; vertical-align: -3.5px; }
 .an-brilliant { color: var(--brilliant); }
@@ -65,27 +87,36 @@
 .an-dot-best { display: inline-block; width: 5px; height: 5px; margin-left: 5px; border-radius: 50%; background: var(--best); vertical-align: middle; }
 .an-move[aria-current] .an-dot-best { background: currentColor; }
 
-.an-side > .an-moves-panel { flex: 1 0 auto; display: flex; flex-direction: column; gap: 8px; }
-.an-moves { flex: 1 0 150px; height: 150px; overflow: hidden auto; }
-.an-empty { height: auto; flex-basis: 60px; }
+.an-side > .an-game { flex: 1 0 auto; display: flex; flex-direction: column; gap: 4px; }
+.an-opening { padding-bottom: 4px; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.an-moves { position: relative; flex: 1 0 125px; height: 125px; overflow: hidden auto; scrollbar-width: thin; scrollbar-gutter: stable; }
 .an-main { display: grid; grid-template-columns: minmax(2.4em, max-content) 1fr 1fr; gap: 1px 4px; align-items: baseline; }
 .an-main > .an-no { text-align: right; }
 .an-gap { color: var(--muted); padding-left: 4px; }
 .an-vars { grid-column: 1 / -1; margin: 2px 0 4px 12px; padding-left: 8px; border-left: 2px solid var(--line); font-size: 14px; }
-.an-pair { white-space: nowrap; }
 .an-nested { color: var(--muted); }
-.an-notice { display: flex; align-items: center; gap: 10px; font-size: 14px; }
-.an-notice:empty { display: none; }
-.an-import { display: grid; gap: 8px; }
-.an-import textarea { width: 100%; resize: vertical; font-family: Consolas, monospace; font-size: 13px; }
-.an-import .an-error { margin: 0; }
 
-.an-running progress { flex: 1; min-width: 80px; accent-color: var(--accent); }
-.an-start select { flex: 1; }
-.an-auto { margin-top: 8px; font-size: 13px; color: var(--muted); }
+/* The review: before the first one, only the question. */
+.an-ask { display: grid; gap: 8px; font-size: 14px; }
+.an-ask select { flex: 1; }
+.an-ask button, .an-ask select { padding: 4px 10px; }
+.an-review { display: flex; flex-direction: column; gap: 8px; }
+/* The better line has the rows that the words leave. */
+.an-verdict { position: relative; display: flex; flex-direction: column; height: 42px; padding-left: 38px; font-size: 14px; line-height: 21px; }
+.an-verdict > img { position: absolute; left: 0; top: 5px; width: 32px; height: 32px; }
+.an-verdict > .muted { margin-left: -38px; }
+.an-better { flex: 1; min-height: 0; display: flex; gap: 6px; overflow: hidden; }
+.an-better .an-line-moves { height: auto; line-height: 21px; }
+.an-actions { display: flex; align-items: center; gap: 6px; height: 28px; font-size: 13px; }
+.an-actions progress { flex: 1; min-width: 40px; accent-color: var(--accent); }
+.an-actions > button { height: 28px; padding: 3px 8px; font-size: 13px; white-space: nowrap; }
+.an-actions > .with-icon { margin-left: auto; }
+
 .an-graph { margin: 10px 0 0; }
 .an-graph figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; min-height: 20px; font-size: 13px; }
 .an-plot { display: flex; gap: 6px; height: 90px; margin-top: 6px; }
+.an-review .an-graph { margin: 0; }
+.an-review .an-plot { height: 62px; margin-top: 4px; }
 .an-ticks { display: flex; flex-direction: column; justify-content: space-between; width: 22px; font-size: 11px; line-height: 1; text-align: right; }
 .an-ticks i { font-style: normal; }
 .an-plot > svg { flex: 1; min-width: 0; height: 100%; overflow: visible; background: var(--bg); cursor: pointer; touch-action: none; }
@@ -96,22 +127,79 @@
 .an-hover { stroke: var(--muted); stroke-width: 1; }
 .an-dot { fill: var(--accent); stroke: var(--bg); stroke-width: 2; }
 .an-marker { fill: currentColor; stroke: var(--bg); stroke-width: 1.5; }
-.an-table { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
-.an-table th, .an-table td { padding: 2px 4px; text-align: center; font-weight: 400; }
-.an-table thead th { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.an-table th:first-child { width: 46%; text-align: left; white-space: nowrap; }
-.an-table .an-side-dot { margin-right: 6px; }
-.an-accuracy td { font-weight: 600; font-size: 16px; }
-.an-icon-row { width: 22px; height: 22px; margin-right: 9px; vertical-align: -6px; }
-.an-icon-big { float: left; width: 34px; height: 34px; margin: 2px 10px 2px 0; }
-.an-panel .an-count { min-width: 34px; padding: 0 8px; background: none; border-color: transparent; }
-.an-panel .an-count:hover { border-color: var(--line); }
-.an-opening { margin: 8px 0 0; font-size: 14px; }
-.an-advice { margin: 8px 0; min-height: 44px; }
-.an-jump button { flex: 1; }
+
+/* The table lies on its side: the kinds of move across, a row for each player. */
+.an-kinds { display: grid; grid-auto-flow: column; grid-template: 24px 22px 22px / minmax(15px, 100px) 40px; grid-auto-columns: minmax(23px, 1fr); font-size: 13px; }
+.an-kinds :is(thead, tbody, tr) { display: contents; }
+.an-kinds :is(th, td) { display: grid; place-items: center; min-width: 0; padding: 0; font-weight: 400; }
+.an-kinds .an-who { display: flex; flex-wrap: wrap; align-content: start; gap: 6px; height: 22px; overflow: hidden; line-height: 22px; }
+.an-kinds .an-who > span { flex: 1; min-width: 30px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.an-who > i { margin-block: 6px; }
+.an-accuracy td { font-weight: 600; font-size: 14px; }
 .an-kind { cursor: help; }
+.an-kind img { display: block; width: 20px; max-width: 100%; }
+.an-kind-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.an-kinds .an-count { width: 100%; height: 22px; padding: 0; background: none; border-color: transparent; font-size: 13px; }
+.an-kinds .an-count:hover { border-color: var(--line); background: var(--raised); }
+
 .an-tip-box { display: flex; gap: 12px; align-items: flex-start; }
 .an-tip-box img { flex: none; width: 40px; height: 40px; }
 .an-tip-box p { margin: 0; }
 .an-tip-box p + p { margin-top: 3px; }
 .an-tip-chance { white-space: nowrap; }
+
+/* Room for three columns: the review gets its own, with a taller graph, and its table stands up. */
+@media (min-width: 1500px) and (min-aspect-ratio: 5/3) {
+  .an-page { --board: min(calc(100vh - 176px), calc(100vw - 820px)); }
+  .layout.an-layout { grid-template-columns: var(--board) minmax(0, 960px); }
+  .an-side { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); gap: 10px 20px; }
+  .an-side > :last-child { grid-area: 1 / 2 / span 2; }
+  .an-side > .an-ask { align-self: start; }
+  .an-review { gap: 14px; min-height: 0; overflow: hidden auto; }
+  .an-review > * { flex: none; }
+  .an-verdict { height: 63px; }
+  .an-review .an-graph { flex: 1 1 130px; max-height: 300px; display: flex; flex-direction: column; }
+  .an-review .an-plot { flex: 1; height: auto; min-height: 60px; }
+  .an-kinds { grid-template: none / minmax(0, 1fr) repeat(2, 108px); grid-auto-columns: auto; grid-auto-flow: row; grid-auto-rows: 27px; font-size: 14px; }
+  .an-kinds .an-who { flex-wrap: nowrap; justify-content: center; }
+  .an-kinds .an-who > span { flex: 0 1 auto; }
+  .an-kinds tbody th { justify-items: start; }
+  .an-kind { display: flex; align-items: center; gap: 9px; }
+  .an-kind-name { position: static; width: auto; height: auto; clip-path: none; }
+  .an-kinds .an-count { width: 40px; height: 25px; font-size: 14px; }
+}
+/* A small board: the tools do without icons, then only two of them have one, and no words. */
+@container board (max-width: 640px) {
+  .an-nav button { width: 34px; }
+  .an-tools > button { padding-inline: 6px; }
+  .an-tools .icon { display: none; }
+}
+@container board (max-width: 520px) {
+  .an-bar, .an-foot { padding-left: 0; gap: 4px; }
+  .an-foot > button { padding-inline: 5px; }
+  .an-nav { gap: 3px; }
+  .an-nav button { width: 30px; }
+  .an-tools .an-label { display: none; }
+  .an-short, .an-tools > :is(:first-child, :last-child) > .icon { display: block; }
+}
+/* The longest words of a verdict just fit in one row, and further down they need two. */
+@container side (max-width: 430px) { .an-verdict { font-size: 13.5px; } }
+@container side (max-width: 408px) {
+  .an-verdict { height: 63px; }
+  .an-head .an-label { display: none; }
+}
+@container side (max-width: 350px) {
+  .an-actions { gap: 4px; }
+  .an-actions > button { padding-inline: 5px; }
+  .an-actions .icon { display: none; }
+  .an-kinds { grid-template-columns: minmax(15px, 100px) 36px; grid-auto-columns: minmax(18px, 1fr); }
+}
+@media (min-width: 700px) and (max-width: 860px) {
+  .an-page { --board: min(calc(100vh - 176px), calc(100vw - 360px)); }
+  .layout.an-layout { grid-template-columns: var(--board) minmax(280px, 440px); }
+}
+/* One above the other, and the page scrolls. */
+@media (max-width: 699px) {
+  .an-page, .an-layout { height: auto; }
+  .an-moves { height: 250px; }
+}

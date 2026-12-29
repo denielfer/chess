@@ -1,13 +1,30 @@
-.sy-page { max-width: 1100px; margin: 0 auto; display: grid; gap: 18px; }
+.sy-page { display: grid; gap: 22px; max-width: 1880px; margin: 0 auto; }
 .sy-page p { margin: 0; }
-.sy-part { display: grid; gap: 10px; }
-.sy-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.sy-part { display: grid; align-content: start; gap: 10px; }
+.sy-part-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
+.sy-part-head h3 { font-size: 18px; }
+.sy-part-head p { flex: 1 1 0; min-width: min(100%, 640px); font-size: 14px; }
+.sy-opponent { display: flex; align-items: baseline; gap: 8px; }
+.sy-about { max-width: 90em; font-size: 13px; }
+
+/* All cards of a list are as tall as the tallest one. */
+.sy-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .sy-list li { display: grid; }
-.sy-card { display: grid; grid-template-rows: auto auto 1fr auto; gap: 4px; padding: 14px 16px; text-align: left; background: var(--panel); }
-.sy-title { display: flex; align-items: baseline; gap: 10px; }
-.sy-title strong { flex: 1; font-size: 17px; }
-.sy-start { color: var(--accent); }
-.sy-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; font-size: 13px; }
+.sy-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sy-card { display: grid; grid-template-rows: auto 1fr auto; gap: 6px; padding: 14px; text-align: left; background: var(--panel); }
+.sy-card:disabled { cursor: default; }
+.sy-card strong { font-size: 17px; line-height: 1.3; }
+.sy-idea { font-size: 14px; }
+.sy-done { display: grid; gap: 5px; margin-top: 2px; font-size: 13px; }
+.sy-done .num { display: flex; align-items: center; gap: 5px; }
+.sy-done .icon { width: 14px; height: 14px; color: var(--good); }
+/* The position beside what there is to know about the opening, and the idea under both. */
+.sy-opening { grid-template: auto 1fr / 112px minmax(0, 1fr); gap: 10px 14px; }
+.sy-opening > .sy-idea { grid-column: 1 / -1; }
+.sy-facts { display: grid; grid-template-rows: auto auto 1fr auto; gap: 2px; font-size: 13px; }
+.sy-start { color: var(--accent); font-size: 14px; }
+@media (min-width: 1100px) { .sy-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1700px) { .sy-list:not(.sy-three) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
 .sy-carlsen { max-width: 640px; }
 .sy-table { width: 100%; margin: 10px 0 12px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -18,66 +35,122 @@
 .sy-table :is(th, td):last-child { padding-right: 0; }
 .sy-link { padding: 0; border: 0; background: none; color: var(--accent); text-align: left; }
 .sy-link:hover { text-decoration: underline; }
-.sy-about { font-size: 13px; }
+/* A very wide window has room for the ten beside the rest. */
+@media (min-width: 2300px) {
+  .sy-page { grid-template: auto auto 1fr / minmax(0, 1fr) 540px; column-gap: 24px; max-width: none; }
+  .sy-page > * { grid-column: 1; }
+  .sy-page > .sy-carlsen { grid-area: 2 / 2 / span 2; align-self: start; }
+}
 
-/* Same proportions as the puzzles page: no player bars, so the board may be larger. */
-.sy-layout { --board: min(calc(100vh - 90px), calc(100vw - 420px)); }
-.layout.sy-layout { grid-template-columns: var(--board) minmax(320px, 440px); }
+/* The board and the side panel stay next to each other from 700px up. No player bars here, so the
+   board may be larger than on the other pages. The panel is at least as tall as the window. */
+.sy-layout { --tall: calc(100vh - 90px); --board: min(var(--tall), calc(100vw - 420px)); }
+.layout.sy-layout { grid-template-columns: var(--board) minmax(300px, 440px); }
 /* The page scrolls in some states and not in others: its bar must not change the width. */
 .page:has(.sy-layout) { scrollbar-gutter: stable; }
 .sy-board { position: sticky; top: 0; width: 100%; }
-.sy-side { display: grid; gap: 12px; min-width: 0; }
-.sy-head { display: flex; align-items: center; gap: 12px; }
+.sy-side { container: side / inline-size; display: grid; grid-template-rows: auto 1fr auto; gap: 12px; min-width: 0; min-height: var(--tall); }
 .sy-side button[aria-disabled="true"] { opacity: .45; cursor: default; border-color: var(--line); }
+.sy-head { display: flex; align-items: center; gap: 12px; }
 
-.sy-lesson { display: grid; gap: 12px; }
-/* Room for the longest usual comment, so the buttons stay where they are from move to move. */
+/* The list of moves takes the room that is left, so the buttons under it never move. */
+.sy-lesson { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .sy-text { display: grid; align-content: start; gap: 8px; min-height: 5.8em; }
 .sy-text p { margin: 0; }
 .sy-text strong { color: var(--accent); font-weight: 600; }
-.sy-moves { display: flex; flex-wrap: wrap; align-content: start; gap: 2px 4px; margin: 0; padding: 0; list-style: none; }
-.sy-moves li { display: flex; align-items: center; gap: 1px; }
-.sy-moves button, .sy-played { padding: 2px 6px; border: 1px solid transparent; }
+.sy-told > * { grid-area: 1 / 1; display: grid; align-content: start; gap: 8px; }
+.sy-told > [aria-hidden] { visibility: hidden; }
+/* At the end the practice has more to say than the lesson. In a low window it scrolls in the same room, so nothing under it moves. */
+@media (max-height: 800px) {
+  .sy-told { position: relative; }
+  .sy-told > [role="status"] { position: absolute; inset: 0; overflow-y: auto; }
+}
+
+/* One row for each move number. A long game scrolls inside. */
+.sy-moves { flex: 1 1 90px; min-height: 90px; display: grid; grid-template-columns: 3em 1fr 1fr; grid-auto-rows: 30px; align-items: center; gap: 0 4px; margin: 0; padding: 0; list-style: none; overflow-y: auto; scrollbar-gutter: stable; }
+.sy-moves li { display: contents; }
+.sy-moves .num { grid-column: 1; }
+.sy-moves button, .sy-played { grid-column: 2; justify-self: start; padding: 0 6px; border: 1px solid transparent; line-height: 24px; white-space: nowrap; }
+.sy-moves .sy-black :is(button, .sy-played) { grid-column: 3; }
 .sy-moves button { background: none; }
+.sy-moves button:focus-visible { outline-offset: -2px; }
 .sy-moves button[aria-current] { background: var(--raised); border-color: var(--accent); }
+/* A line that is known from the start: its rows close up so that all of them are seen. */
+.sy-wrap { grid-auto-rows: minmax(24px, 30px); }
+@media (max-height: 920px) {
+  .sy-wrap { display: flex; flex-wrap: wrap; align-content: start; flex-basis: auto; gap: 2px 0; scrollbar-gutter: auto; }
+  .sy-wrap li { display: flex; align-items: center; }
+  .sy-wrap .sy-black { margin-right: 10px; }
+}
 
-.sy-lines { display: grid; gap: 6px; }
-.sy-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 4px; }
-.sy-group { display: grid; gap: 4px; }
-.sy-group h4 { margin: 6px 0 0; font-size: 13px; font-weight: 400; }
-.sy-line { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; background: none; text-align: left; }
-.sy-line[aria-current] { background: var(--raised); border-color: var(--accent); }
-.sy-learned { color: var(--good); font-size: 13px; }
-
-.sy-part-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.sy-card:disabled { cursor: default; }
-.sy-back { display: flex; align-items: center; justify-content: center; gap: 6px; }
-.sy-goal { margin: 4px 0 0; }
-/* Nothing below the list moves while the game goes on, nor when a mark arrives after its move. */
-.sy-moves.sy-rows { display: grid; grid-template-columns: 3em 1fr 1fr; grid-auto-rows: 30px; align-items: center; gap: 0 4px; height: 150px; overflow-y: auto; scrollbar-gutter: stable; }
-.sy-rows li { display: contents; }
-.sy-rows .num { grid-column: 1; }
-.sy-rows :is(button, .sy-played) { justify-self: start; white-space: nowrap; }
-.sy-rows .sy-white :is(button, .sy-played) { grid-column: 2; }
-.sy-rows .sy-black :is(button, .sy-played) { grid-column: 3; }
 .sy-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.sy-actions .sy-stop { grid-column: 1 / -1; }
+.sy-actions button { white-space: nowrap; }
+
+.sy-lines { display: grid; gap: 4px; }
+.sy-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.sy-line { display: flex; align-items: center; gap: 10px; padding-block: 5px; background: none; border-color: transparent; text-align: left; }
+.sy-line > :first-child { flex: 1; }
+.sy-line[aria-current] { background: var(--raised); border-color: var(--accent); }
+.sy-main { font-size: 13px; }
+.sy-learned { display: flex; align-items: center; gap: 5px; color: var(--good); font-size: 13px; }
+.sy-learned .icon { width: 14px; height: 14px; }
+.sy-learned[aria-hidden] { visibility: hidden; }
+
+/* A training game. Whatever changes from move to move has a line of its own that is always there. */
+.sy-about-task { margin: 4px 0 0; }
+.sy-score { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 24px; white-space: nowrap; }
+.sy-score > :last-child { flex: none; }
+.sy-material, .sy-extras { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
+.sy-extra { display: flex; align-items: center; gap: 2px; padding: 0 1px; border-radius: 3px; background: var(--light); color: #1f2624; font-size: 13px; }
+.sy-extra img { width: 22px; height: 22px; }
+.sy-extra b { padding-right: 4px; }
+.sy-extras i { font-style: normal; font-size: 13px; }
+.sy-now { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sy-goal { min-height: 2.9em; }
+/* Three buttons and two. The widths do not follow the text, which is bolder in the primary one. */
+.sy-game { display: flex; flex-wrap: wrap; }
+.sy-game > * { flex: 1 1 40%; }
+.sy-game > :nth-child(1) { flex-basis: 28%; }
+.sy-game > :nth-child(2) { flex-basis: 19%; }
+.sy-game > :nth-child(3) { flex-basis: 41%; }
 .sy-lesson progress { width: 100%; accent-color: var(--accent); }
 .sy-advice ul { display: grid; gap: 8px; margin: 10px 0 0; padding-left: 18px; }
+
 .sy-result { display: grid; gap: 10px; }
 .sy-result p, .sy-result h4 { margin: 0; }
 .sy-result .sy-text { min-height: 0; }
 .sy-text .sy-good { color: var(--good); }
-/* Room for two lines, so the buttons stay where they are from move to move. */
-.sy-review { display: grid; gap: 8px; }
-.sy-review p { min-height: 2.9em; }
+/* Room for two lines, so that nothing below moves from move to move. */
+.sy-review { display: flex; align-items: center; gap: 8px; min-height: 2.9em; }
+.sy-review > button { padding: 7px 9px; }
 .sy-turns { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .sy-turns li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .sy-turn { background: none; text-align: left; }
 .sy-turn[aria-current] { background: var(--raised); border-color: var(--accent); }
 
-@media (max-width: 760px) {
-  .sy-layout { --board: min(calc(100vw - 60px), calc(100vh - 90px)); }
+/* A narrow panel does without what the words, the order or the place say too. */
+@container side (max-width: 400px) {
+  .sy-head span, .sy-main, .sy-word, .sy-actions .icon { display: none; }
+  .sy-learned span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .sy-material, .sy-extras { gap: 4px; }
+  .sy-head button { padding-inline: 9px; }
+  .sy-actions button, .sy-sides button { padding-inline: 6px; }
+}
+@media (max-width: 860px) {
+  .sy-layout { --board: min(var(--tall), calc(100vw - 380px)); }
+  .layout.sy-layout { gap: 14px; }
+}
+@media (max-width: 860px) and (max-height: 640px) {
+  .sy-side { gap: 8px; }
+  .sy-side > .panel { padding: 12px; }
+  .sy-lesson { gap: 8px; }
+  .sy-told { max-height: 13em; overflow: hidden; }
+  .sy-wrap { flex-basis: 90px; }
+  .sy-actions { gap: 6px; }
+  .sy-actions button { padding-block: 5px; }
+}
+@media (max-width: 699px) {
+  .sy-layout { --board: min(calc(100vw - 60px), var(--tall)); }
   .layout.sy-layout { grid-template-columns: minmax(0, var(--board)); }
   .sy-board { position: static; }
 }

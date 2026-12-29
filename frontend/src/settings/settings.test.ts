@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { maxThreads, memoryLabel, memoryOptions } from "./options";
 import { createSaver } from "./saver";
+import { createStore, type Save } from "./store";
+import type { Settings } from "../api";
 
 /** A backend whose answers are released by hand. */
 function setup() {
@@ -74,5 +76,68 @@ describe("engine options", () => {
     expect(maxThreads(16, 4)).toBe(16);
     expect(maxThreads(4, 8)).toBe(8);
     expect(maxThreads(undefined, 0)).toBe(1);
+  });
+});
+
+describe("settings store", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  const first = { playerName: "You", threads: 4, showEvalBar: false } as Settings;
+  function open() {
+    const calls: { value: Settings; ok: (v: Settings) => void; fail: (e: Error) => void }[] = [];
+    const used: Settings[] = [];
+    const saves: Save[] = [];
+    const store = createStore(first, (value) => new Promise((ok, fail) => calls.push({ value, ok, fail })), {
+      onUse: (s) => used.push(s), onSave: (s) => saves.push(s),
+    });
+    return { calls, used, saves, store };
+  }
+
+  it("does not save an old copy over a change made on another page", async () => {
+    const { calls, used, store } = open();
+    store.change({ threads: 8 }, 500);
+    store.change({ showEvalBar: true });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(calls.map((c) => c.value)).toEqual([{ ...first, threads: 8, showEvalBar: true }]);
+    calls[0].ok(calls[0].value);
+    await settle();
+    expect(calls).toHaveLength(1);
+    expect(used[used.length - 1]).toMatchObject({ threads: 8, showEvalBar: true });
+  });
+
+  it("saves everything that failed together with the next change", async () => {
+    const { calls, saves, store } = open();
+    store.change({ threads: 8 });
+    calls[0].fail(new Error("disk full"));
+    await settle();
+    expect(saves[saves.length - 1]).toMatchObject({ state: "failed" });
+    store.change({ showEvalBar: true });
+    calls[1].fail(new Error("disk full"));
+    await settle();
+    store.again();
+    expect(calls[2].value).toEqual({ ...first, threads: 8, showEvalBar: true });
+  });
+
+  it("ends as the last of two quick clicks says, without going back in between", async () => {
+    const { calls, used, store } = open();
+    store.change({ showEvalBar: true });
+    store.change({ showEvalBar: false });
+    calls[0].ok(calls[0].value);
+    await settle();
+    calls[1].ok(calls[1].value);
+    await settle();
+    expect(used.map((s) => s.showEvalBar)).toEqual([true, false, false]);
+  });
+
+  it("gives typed text to the pages once it is saved", async () => {
+    const { calls, used, store } = open();
+    store.change({ playerName: "Ann " }, 500);
+    expect(used).toEqual([]);
+    expect(store.newest().playerName).toBe("Ann ");
+    await vi.advanceTimersByTimeAsync(500);
+    calls[0].ok({ ...calls[0].value, playerName: "Ann" });
+    await settle();
+    expect(used[used.length - 1]?.playerName).toBe("Ann");
   });
 });

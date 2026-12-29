@@ -12,11 +12,11 @@ interface Props {
   onGo?: (ply: number) => void;
   /** The kind of each move, where it is known. */
   kinds?: (string | undefined)[];
-  /** One row for each move number, in a box that keeps its height while the game grows. */
-  rows?: boolean;
+  /** The moves one after the other instead of a row for each number, unless the window is tall. */
+  wrap?: boolean;
 }
 
-export function Moves({ startFen, sans, view, onGo, kinds, rows }: Props) {
+export function Moves({ startFen, sans, view, onGo, kinds, wrap }: Props) {
   const box = useRef<HTMLOListElement>(null);
 
   // A long game scrolls inside the list, never the page.
@@ -28,7 +28,7 @@ export function Moves({ startFen, sans, view, onGo, kinds, rows }: Props) {
   }, [view, sans.length]);
 
   return (
-    <ol className={rows ? "sy-moves sy-rows" : "sy-moves"} ref={box}>
+    <ol className={wrap ? "sy-moves sy-wrap" : "sy-moves"} ref={box}>
       {moveLabels(startFen, sans).map((m) => (
         <li key={m.ply} className={(m.ply % 2 === 1) === (turnOf(startFen) === "white") ? "sy-white" : "sy-black"}>
           {m.number && <span className="muted num">{m.number}</span>}

@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { library, type Preset } from "../api";
 import { sentence } from "./hooks";
-import { ELO, presetOf, type Draft } from "./setup";
+import { ELO, NAME_MAX, presetOf, type Draft } from "./setup";
 
 interface Props {
   initial: Draft;
@@ -63,51 +63,53 @@ export function PresetEditor({ initial, onSaved, onCancel }: Props) {
   );
 
   return (
-    <form className="panel play-editor" onSubmit={submit} noValidate>
+    <form className="panel play-form" onSubmit={submit} noValidate>
       <h2>{d.id ? "Edit opponent" : "New opponent"}</h2>
-      <div className="play-field">
-        <label htmlFor={id + "name"}>Name</label>
-        <input id={id + "name"} autoFocus maxLength={60} value={d.name} onChange={(e) => set({ name: e.target.value })} />
-      </div>
-      <div className="play-field">
-        <label htmlFor={id + "description"}>Description (optional)</label>
-        <input
-          id={id + "description"} maxLength={300} value={d.description}
-          onChange={(e) => set({ description: e.target.value })}
-        />
-      </div>
-
-      <fieldset className="play-field">
-        <legend>Strength</legend>
-        <div className="row">
-          {MODES.map(([mode, label]) => (
-            <button key={mode} type="button" aria-pressed={d.mode === mode} onClick={() => set({ mode })}>
-              {label}
-            </button>
-          ))}
+      <div className="play-fields">
+        <div className="play-field">
+          <label htmlFor={id + "name"}>Name</label>
+          <input id={id + "name"} autoFocus maxLength={NAME_MAX} value={d.name} onChange={(e) => set({ name: e.target.value })} />
         </div>
-      </fieldset>
-      {d.mode === "elo" && slider("elo", "Rating", ELO.min, ELO.max, 10)}
-      {d.mode === "skill" && slider("skill", "Skill, from 0 (weakest) to 20", 0, 20, 1)}
-      {slider("blunderPct", "Chance of a clearly weak move", 0, 100, 1, "%")}
-
-      <fieldset className="play-field">
-        <legend>Limit per move</legend>
-        <div className="play-limits">
-          {number("seconds", "Seconds")}
-          {number("depth", "Depth")}
-          {number("nodes", "Positions")}
+        <div className="play-field">
+          <label htmlFor={id + "description"}>Description (optional)</label>
+          <input
+            id={id + "description"} maxLength={300} value={d.description}
+            onChange={(e) => set({ description: e.target.value })}
+          />
         </div>
-        <p id={id + "limits"} className="muted play-hint">
-          Depth counts half-moves ahead. 0 means no such limit. With all three at 0, the engine plans its own time in games with a clock and thinks
-          for one second in games without. With more than one set, it stops at whichever comes first.
-        </p>
-      </fieldset>
 
-      {error && <p className="play-error" role="alert">{error}</p>}
+        <fieldset className="play-field">
+          <legend>Strength</legend>
+          <div className="row">
+            {MODES.map(([mode, label]) => (
+              <button key={mode} type="button" aria-pressed={d.mode === mode} onClick={() => set({ mode })}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        {d.mode === "elo" && slider("elo", "Rating", ELO.min, ELO.max, 10)}
+        {d.mode === "skill" && slider("skill", "Skill, from 0 (weakest) to 20", 0, 20, 1)}
+        {slider("blunderPct", "Chance of a clearly weak move", 0, 100, 1, "%")}
+
+        <fieldset className="play-field">
+          <legend>Limit per move</legend>
+          <div className="play-limits">
+            {number("seconds", "Seconds")}
+            {number("depth", "Depth")}
+            {number("nodes", "Positions")}
+          </div>
+          <p id={id + "limits"} className="muted play-hint">
+            Depth counts half-moves ahead. 0 means no such limit. With all three at 0, the engine plans its own time in games with a clock and thinks
+            for one second in games without. With more than one set, it stops at whichever comes first.
+          </p>
+        </fieldset>
+      </div>
+
       <div className="row">
         <button className="primary" disabled={saving}>{saving ? "Saving…" : "Save opponent"}</button>
         <button type="button" onClick={onCancel}>Cancel</button>
+        {error && <p className="play-bad" role="alert">{error}</p>}
       </div>
     </form>
   );

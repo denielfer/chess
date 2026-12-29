@@ -44,7 +44,8 @@ export function parseChoice(text: string | null): Choice {
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
 export function toFilter(c: Choice, rating: number): PuzzleFilter {
-  const range = (lo: number, hi: number) => ({ minRating: lo, maxRating: hi, theme: c.theme });
+  // Only a range of one's own is strict. A rare theme may have nothing in the others, but close to them.
+  const range = (lo: number, hi: number) => ({ minRating: lo, maxRating: hi, theme: c.theme, widen: c.difficulty !== "custom" });
   switch (c.difficulty) {
     case "mine":
       return range(0, 0);

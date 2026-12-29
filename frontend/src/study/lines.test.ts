@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { START_FEN, turnOf, replay, type Color } from "../shared/chess";
-import { linesOf, OPENINGS, tokens } from "./lines";
+import { findLine, lineIds, linesOf, OPENINGS, sidesOf, tokens } from "./lines";
+import { STARTS } from "./starts";
 
 const SIDES: Color[] = ["white", "black"];
 const all = OPENINGS.flatMap((o) => SIDES.flatMap((side) => linesOf(o, side).map((line) => ({ o, side, line }))));
@@ -32,6 +33,25 @@ describe("the openings", () => {
   it("have ids of their own", () => {
     expect(new Set(all.map((x) => x.line.id)).size).toBe(all.length);
     expect(new Set(OPENINGS.map((o) => o.id)).size).toBe(OPENINGS.length);
+  });
+
+  it("give the same ids without playing a move", () => {
+    for (const o of OPENINGS) expect(lineIds(o)).toEqual(sidesOf(o).flatMap((side) => linesOf(o, side)).map((l) => l.id));
+  });
+
+  it("find a line by its id", () => {
+    const { o, line } = all[all.length - 1];
+    expect(findLine(line.id)).toEqual({ opening: o, line });
+  });
+
+  it("start from the position shown in the list", () => {
+    expect(Object.keys(STARTS).sort()).toEqual(OPENINGS.map((o) => o.id).sort());
+    for (const o of OPENINGS) {
+      const sans = o.start.split(" ").filter((t) => !t.endsWith("."));
+      const { steps } = linesOf({ ...o, white: [{ name: "", about: "", plan: "", moves: sans.join(" ") }] }, "white")[0];
+      const { fens } = replay(START_FEN, steps.map((s) => s.uci));
+      expect(STARTS[o.id], o.id).toEqual([fens[sans.length].split(" ")[0], steps[sans.length - 1].uci]);
+    }
   });
 
   it.each(all.map((x) => [x.line.id, x] as const))("%s explains every move of the learner", (_, { side, line }) => {

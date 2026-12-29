@@ -1,30 +1,87 @@
-.gm-page { max-width: 980px; margin: 0 auto; display: grid; gap: 14px; }
-.gm-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; }
-.gm-top .muted { flex: 1; }
-.gm-filters input { flex: 1 1 200px; }
-.gm-error { margin: 0; color: #f0a094; user-select: text; overflow-wrap: anywhere; }
-.gm-notice { margin: 0; }
+.gm-page { max-width: 1060px; margin: 0 auto; display: grid; gap: 10px; }
+.gm-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.gm-top { display: flex; align-items: center; gap: 8px 24px; min-height: 38px; }
+.gm-import-button { margin-left: auto; }
+.gm-page button { padding: 5px 11px; white-space: nowrap; }
+.gm-totals { flex: 0 1 440px; min-width: 0; }
+.gm-totals p { display: flex; flex-wrap: wrap; gap: 0 18px; margin: 0; line-height: 1.3; }
+.gm-totals span { color: var(--muted); }
+.gm-totals b { color: var(--text); }
+.gm-bar { display: flex; gap: 2px; height: 4px; margin-top: 5px; }
+.gm-bar i { flex: 0 1 0; min-width: 3px; border-radius: 1px; background: var(--muted); }
+.gm-bar .gm-won { background: var(--good); }
+.gm-bar .gm-lost { background: var(--blunder); }
+.gm-error { margin: 0; color: var(--danger); user-select: text; overflow-wrap: anywhere; }
+.gm-notice { margin: 0; overflow-wrap: anywhere; }
 .gm-notice:empty { display: none; }
-.gm-page button { padding: 5px 11px; }
-.gm-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.gm-table th, .gm-table td { padding: 7px 8px; text-align: left; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-.gm-table th { color: var(--muted); font-size: 13px; font-weight: 400; }
-.gm-table tbody tr:hover { background: var(--panel); }
+
+.gm-filters { display: flex; gap: 8px; }
+.gm-filters select { flex: 0 1 auto; max-width: 220px; }
+.gm-search { position: relative; flex: 1 1 160px; min-width: 0; }
+.gm-search .icon { position: absolute; left: 10px; top: 50%; width: 17px; height: 17px; margin-top: -8px; color: var(--muted); pointer-events: none; }
+.gm-search input { width: 100%; padding-left: 34px; }
+
+/* Every row is 40px high: two short lines fit, and so does the question before a deletion. */
+.gm-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.gm-table th, .gm-table td { height: 40px; padding: 0 8px; text-align: left; line-height: 1.2; border-bottom: 1px solid var(--line); }
+.gm-table th { position: sticky; top: 0; z-index: 1; height: 32px; background: var(--bg); color: var(--muted); font-size: 13px; font-weight: 400; }
 .gm-table .gm-right { text-align: right; }
-.gm-table small { display: block; color: var(--muted); font-size: 13px; }
-.gm-table small::first-letter { text-transform: uppercase; }
-.gm-date { width: 21%; }
-.gm-result { width: 19%; }
-.gm-moves { width: 64px; }
-.gm-reviewed { width: 84px; }
-.gm-actions { width: 86px; }
-.gm-page .gm-open { background: none; border: 0; padding: 2px 0; text-align: left; overflow-wrap: anywhere; }
-.gm-page .gm-open:hover { color: var(--accent); text-decoration: underline; }
-.gm-won { color: var(--good); }
-.gm-lost { color: var(--blunder); }
-.gm-confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.gm-table .gm-result { width: 94px; }
+.gm-table .gm-reason { width: 172px; color: var(--muted); font-size: 14px; }
+.gm-table .gm-reason > span { display: block; }
+.gm-table .gm-reason > span::first-letter { text-transform: uppercase; }
+.gm-moves { width: 82px; }
+.gm-accuracy { width: 112px; }
+.gm-date { width: 140px; }
+.gm-table .gm-last { width: 44px; padding: 0 4px; text-align: right; }
+.gm-table .gm-won { color: var(--good); }
+.gm-table .gm-lost { color: #ee7f70; }
+.gm-table .gm-unfinished { color: var(--muted); }
+.gm-row { cursor: pointer; }
+.gm-row:hover > td { background: var(--panel); }
+.gm-row:has(.gm-open:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* White on the left, Black on the right, the player's own name in bold. */
+.gm-players { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.gm-table .gm-open { position: relative; width: 100%; padding: 0; background: none; border: 0; outline: none; text-align: left; white-space: normal; }
+.gm-table .gm-open:active { filter: none; }
+.gm-side { display: flex; align-items: center; gap: 8px; min-width: 0; line-height: 1.2; }
+.gm-side > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.gm-side[data-mine] { font-weight: 600; }
+.gm-dot { flex: none; width: 11px; height: 11px; border: 1px solid var(--muted); border-radius: 50%; background: #0d1210; }
+.gm-dot.white { background: var(--text); border-color: var(--text); }
+
+.gm-table .gm-sort { display: inline-flex; align-items: center; gap: 3px; padding: 4px 0; background: none; border: 0; color: inherit; }
+.gm-table .gm-sort:hover, .gm-table [aria-sort] .gm-sort { color: var(--text); }
+.gm-sort .icon { width: 14px; height: 14px; opacity: 0; transition: opacity .12s; }
+.gm-sort:hover .icon { opacity: .5; }
+.gm-sort[data-up] .icon { transform: rotate(180deg); }
+[aria-sort] > .gm-sort .icon { opacity: 1; color: var(--accent); }
+
+.gm-last .icon-button { padding: 5px; opacity: .56; }
+.gm-row:hover .icon-button, .gm-row:focus-within .icon-button { opacity: 1; }
+.gm-confirm { display: flex; align-items: center; gap: 8px; }
+.gm-confirm > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gm-confirm button { padding-block: 3px; }
+
 .gm-empty { padding: 40px 16px; text-align: center; }
 .gm-empty p { margin: 6px 0 0; }
 .gm-more { justify-self: center; }
 .gm-import { display: grid; gap: 8px; }
 .gm-import textarea { width: 100%; resize: vertical; font-family: Consolas, monospace; font-size: 13px; }
+
+@media (max-width: 860px) {
+  .gm-top { column-gap: 16px; }
+  .gm-totals p { column-gap: 12px; }
+  .gm-table { font-size: 14px; }
+  .gm-table th, .gm-table td { padding-inline: 5px; }
+  .gm-table .gm-result { width: 78px; }
+  .gm-table .gm-reason { width: 94px; font-size: 13px; }
+  .gm-moves { width: 62px; }
+  .gm-accuracy { width: 86px; }
+  .gm-date { width: 82px; }
+  .gm-table .gm-last { width: 34px; padding: 0; }
+  .gm-players { gap: 8px; }
+  .gm-side { gap: 6px; }
+  .gm-time { display: none; }
+}

@@ -172,7 +172,7 @@ export const D4: OpeningText[] = [
         about: "The bishop has left b2 alone. This plan suits best when White has played Nf3 and the knight is still on b1.",
         moves: `d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nf3
           Qb6 {Attacks b2, the weak point of the London.} Qb3
-          c4 {Gains space and pushes the queen.} Qc2
+          c4 {Gains space and pushes the queen.} Qc2 {Steps back and still guards b2.}
           Bf5 {A lovely move: if White takes, ...Qxb2 wins the rook on a1. It needs the knight on f6, to hold d5, and the white knight still on b1.} Qc1
           e6 {The bishop came out first, so nothing is shut in.} Nbd2
           Be7 {Prepares to castle.} Be2

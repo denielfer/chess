@@ -1,5 +1,6 @@
 // A hint in a training game: the engine's top move at the depth of the checks.
 import { useEffect, useState } from "react";
+import { errorText } from "../api";
 import { useLive } from "../shared/useLive";
 import { DEEP } from "./liveCheck";
 
@@ -45,7 +46,7 @@ export function useHintSearch({ asked, seeking, settle }: ReturnType<typeof useH
   const { update, error } = useLive({ enabled: active && seeking && !known, startFen, moves, multiPv: 1, ...DEEP });
   const top = update && (update.done || update.depth >= FIRST_HINT) ? update.lines?.[0]?.pv?.[0] ?? "" : "";
   const move = known || (update?.done ? top : "");
-  const failure = error || (update?.done ? "none." : "");
+  const failure = error ? errorText(error) : update?.done ? "The engine found no move." : "";
   // The first answer stays.
   useEffect(() => {
     if (seeking && (move || failure)) settle(move, move ? "" : failure);

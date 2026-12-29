@@ -13,15 +13,20 @@ export const sentence = (e: unknown): string => {
   return t.charAt(0).toUpperCase() + t.slice(1);
 };
 
-/** Asks the engine for a move whenever it is its turn. */
-export function useEngineMoves({ token, game }: PlayState, dispatch: Dispatch<Action>): void {
+/** Asks the engine for a move whenever it is its turn. Returns whether the game of another page has the engine. */
+export function useEngineMoves({ token, game }: PlayState, dispatch: Dispatch<Action>): boolean {
   const waits = !!game && engineToMove(game);
+  const [queued, setQueued] = useState(false);
 
   useEffect(() => {
     if (!waits || !game) return;
     let timer = 0;
+    setQueued(true);
     const giveUp = askForMove(
-      (now) => moveRequest(game, now),
+      (now) => {
+        setQueued(false);
+        return moveRequest(game, now);
+      },
       (reply, tookMs) => {
         const left = game.clock && remaining(game.clock, engineColor(game), performance.now());
         timer = window.setTimeout(
@@ -37,6 +42,7 @@ export function useEngineMoves({ token, game }: PlayState, dispatch: Dispatch<Ac
     };
     // token stands for every change of `game` that matters here.
   }, [waits, token, dispatch]);
+  return waits && queued;
 }
 
 /** Ends the game when the running clock reaches zero, and warns once when the player's is low. */

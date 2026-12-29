@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { type Game as GameRecord, type Preset, type Settings } from "../api";
 import { classOf } from "../analysis/classes";
 import { EvalGraph } from "../analysis/EvalGraph";
@@ -7,8 +7,11 @@ import { useEngineMoves, useGameSounds } from "../play/hooks";
 import { Board, type Mark } from "../shared/Board";
 import { lineToSan } from "../shared/chess";
 import { Icon } from "../shared/Icon";
+import { inField, plainKey } from "../shared/keys";
 import { play } from "../shared/sound";
+import { Head } from "./Head";
 import { assemble, DEEP, useLiveCheck, type Check } from "./liveCheck";
+import { Material } from "./Material";
 import { endPasses, ENOUGH, ownMoves, reportOf, type Mode, type Task } from "./middlegame";
 import { Moves } from "./Moves";
 import { numbered } from "./numbered";
@@ -16,8 +19,8 @@ import { sideName } from "./practice";
 import { TrainingResult } from "./TrainingResult";
 import { TrainingStatus } from "./TrainingStatus";
 import { useHintRequest, useHintSearch } from "./useHint";
+import { stepTo, useKeys } from "./useKeys";
 import { useMoveBadge } from "./useMoveBadge";
-import { useTrainingKeys } from "./useTrainingKeys";
 
 export const MODE_NAME: Record<Mode, string> = { convert: "Convert", hold: "Hold", opening: "From the opening" };
 
@@ -51,7 +54,7 @@ export function TrainingView({ task, opponent, settings, active, backLabel, onBa
   useEffect(() => start(task.fen), []);
 
   // Not from a hidden page: a game in Play would wait for this move with its clock running.
-  useEngineMoves(stopped || !active ? { ...state, game: null } : state, dispatch);
+  const queued = useEngineMoves(stopped || !active ? { ...state, game: null } : state, dispatch);
   useGameSounds(game, settings);
 
   const moves = useMemo(() => (game ? movesOf(game) : []), [game?.plies]);
@@ -73,12 +76,17 @@ export function TrainingView({ task, opponent, settings, active, backLabel, onBa
   /** A game that began in the middle does not count for the position. */
   const counts = game?.config.startFen === task.fen;
   const passed = endPasses(task, game?.end ?? null) || !!report?.passed;
-  // The deeper look may still change the report, but not take this back.
+  /** The report knows more than the check of one move: that it ended the game in a draw. */
+  const kinds = moves.map((_, ply) => review?.moves?.[ply]?.class ?? checks[ply]?.move.class);
+  // The deeper look may still change the report, but neither take this back nor say it twice.
+  const told = useRef(false);
   useEffect(() => {
-    if (!passed) return;
+    if (!over) told.current = false;
+    if (!passed || told.current) return;
+    told.current = true;
     if (counts) onPassed(task.id);
     if (stopped) play("solved", settings);
-  }, [passed]);
+  }, [passed, over]);
 
   const total = moves.length;
   const shown = game?.view ?? total;
@@ -89,12 +97,24 @@ export function TrainingView({ task, opponent, settings, active, backLabel, onBa
     setTakenBack((n) => n + 1);
     dispatch({ type: "takeBack", now: performance.now() });
   };
-  useTrainingKeys(active, shown, total, look, takeBack);
+
   const askHint = () => {
     if (!hint.canAsk) return;
     if (!hint.asked) setHints((n) => n + 1); // not when the last attempt failed
     hint.ask();
   };
+
+  useKeys(active, (e) => {
+    const key = e.key.toLowerCase();
+    const to = stepTo(e.key, shown, total);
+    if (e.defaultPrevented || inField(e.target)) return false;
+    if (key === "backspace" || (key === "z" && (e.ctrlKey || e.metaKey))) takeBack();
+    else if (!plainKey(e)) return false;
+    else if (key === "h") askHint();
+    else if (to !== undefined) look(to);
+    else return false;
+    return true;
+  });
 
   /** After the game: the engine's choice instead of the move on the board, when it was another one. */
   const seen = report && shown > 0 ? checks[shown - 1] : undefined;
@@ -105,28 +125,30 @@ export function TrainingView({ task, opponent, settings, active, backLabel, onBa
     [arrow],
   );
 
-  const { badge, tip } = useMoveBadge(game, moves, checks, over, active);
+  const { badge, tip } = useMoveBadge(game, moves, checks, kinds, over, active);
 
   if (!game) return null;
   const { pos, config, view } = game;
   const own = ownMoves(config.startFen, me, total);
   const fresh = total === 0 && counts;
-  const actions = (
-    <div className={over ? "row" : "sy-actions"}>
-      {!over && (
-        <button className="sy-back" aria-disabled={!canTakeBack} title="Take back your last move (Backspace)" onClick={takeBack}>
-          <Icon name="undo" /> Take back
-        </button>
-      )}
-      {!over && <button aria-disabled={!hint.canAsk} title="Show the engine's top move" onClick={askHint}>Hint</button>}
-      {!over && (
-        <button className={own >= ENOUGH ? "sy-stop primary" : "sy-stop"} aria-disabled={own === 0} onClick={() => { if (own) setStopped(true); }}>Stop and check</button>
-      )}
-      {over && <button className="primary" onClick={onNext}>Next position</button>}
-      {failure && <button onClick={retry}>Check again</button>}
-      <button aria-disabled={fresh} onClick={() => { if (!fresh) start(task.fen); }}>Start again</button>
-      {!over && <button onClick={onNext}>Another position</button>}
-      {report && <button onClick={() => onAnalyse(toRecord(game, settings.playerName, new Date()))}>Analyse</button>}
+  const again = (
+    <button className="with-icon" aria-disabled={fresh} onClick={() => { if (!fresh) start(task.fen); }}><Icon name="again" />Start again</button>
+  );
+  const checkAgain = failure && <button className="with-icon" onClick={retry}><Icon name="again" />Check again</button>;
+  const actions = over ? (
+    <div className="row">
+      <button className="with-icon primary" onClick={onNext}><Icon name="forward" />Next position</button>
+      {checkAgain}
+      {again}
+      {report && <button className="with-icon" onClick={() => onAnalyse(toRecord(game, settings.playerName, new Date()))}><Icon name="analysis" />Analyse</button>}
+    </div>
+  ) : (
+    <div className="sy-actions sy-game">
+      <button className="with-icon" aria-disabled={!canTakeBack} title="Take back your last move (Backspace)" onClick={takeBack}><Icon name="undo" />Take back</button>
+      <button className="with-icon" aria-disabled={!hint.canAsk} title="Show the engine's top move (H)" onClick={askHint}><Icon name="bulb" />Hint</button>
+      <button className={own >= ENOUGH ? "with-icon primary" : "with-icon"} aria-disabled={own === 0} onClick={() => { if (own) setStopped(true); }}><Icon name="check" />Stop and check</button>
+      {again}
+      <button className="with-icon" onClick={onNext}><Icon name="forward" />Another position</button>
     </div>
   );
 
@@ -153,21 +175,25 @@ export function TrainingView({ task, opponent, settings, active, backLabel, onBa
       </div>
 
       <div className="sy-side">
-        <header className="sy-head">
-          <button onClick={onBack}>{backLabel}</button>
-          <h2>{MODE_NAME[task.mode]}</h2>
-        </header>
+        <Head back={backLabel} title={MODE_NAME[task.mode]} onBack={onBack} />
 
         <section className="panel sy-lesson" aria-label="Position">
           <div>
             <h3>{task.title}</h3>
-            <p className="muted sy-goal">{task.about}{task.about.endsWith(".") ? "" : "."} You play {sideName(me)} against {config.preset.name}.</p>
+            <p className="muted sy-about-task">{task.about}{task.about.endsWith(".") ? "" : "."} You play {sideName(me)} against {config.preset.name}.</p>
+          </div>
+          <div className="sy-score">
+            <Material fen={pos.fens[shown]} side={me} theme={settings.boardTheme} />
+            <span className="muted num" title={`Moves you have played. From ${ENOUGH} on, the position counts.`}>
+              {own}{own < ENOUGH && !over && ` of ${ENOUGH}`}<span className="sy-word"> {own === 1 && over ? "move" : "moves"}</span>
+            </span>
           </div>
           {!over && (
             <TrainingStatus
               game={game}
               mode={task.mode}
               own={own}
+              queued={queued}
               hint={hint.asked && { ...found, error: hint.asked.error, done: !!hint.asked.move }}
               failure={failure}
               onRetry={() => dispatch({ type: "retry", now: performance.now() })}
@@ -185,21 +211,19 @@ export function TrainingView({ task, opponent, settings, active, backLabel, onBa
             </div>
           )}
           {report && (
-            <TrainingResult report={report} counts={counts} takenBack={takenBack} hints={hints} deep={deep} fens={pos.fens} shown={shown} onLook={look} onPlay={(ply) => start(pos.fens[ply])}>
+            <TrainingResult report={report} counts={counts} takenBack={takenBack} hints={hints} deep={deep} failure={failure} fens={pos.fens} shown={shown} onLook={look} onPlay={(ply) => start(pos.fens[ply])}>
               <div className="sy-review">
+                <button aria-label="Previous move" title={"Previous move (\u2190)"} aria-disabled={shown === 0} onClick={() => look(shown - 1)}><Icon name="previous" /></button>
+                <button aria-label="Next move" title={"Next move (\u2192)"} aria-disabled={shown === total} onClick={() => look(shown + 1)}><Icon name="next" /></button>
                 <p role="status">
                   {seen ? (
                     <>
                       <strong className="num">{numbered(pos.fens[shown - 1], pos.sans[shown - 1])}</strong>{" "}
-                      <span className={"an-" + seen.move.class}>{classOf(seen.move.class)?.label}</span>
+                      <span className={"an-" + kinds[shown - 1]}>{classOf(kinds[shown - 1])?.label}</span>
                       {better && <>. Top engine move: <strong>{lineToSan(pos.fens[shown - 1], [better])[0]}</strong></>}
                     </>
                   ) : "The position at the start."}
                 </p>
-                <div className="row">
-                  <button aria-disabled={shown === 0} onClick={() => look(shown - 1)}>Previous move</button>
-                  <button aria-disabled={shown === total} onClick={() => look(shown + 1)}>Next move</button>
-                </div>
               </div>
             </TrainingResult>
           )}
@@ -207,7 +231,7 @@ export function TrainingView({ task, opponent, settings, active, backLabel, onBa
           {report && review && (
             <EvalGraph positions={review.positions!} moves={review.moves!} labels={labelsOf(pos.fens, pos.sans)} current={shown} onGo={look} player={me} />
           )}
-          <Moves rows startFen={pos.fens[0]} sans={pos.sans} view={shown} onGo={look} kinds={checks.map((c) => c?.move.class)} />
+          <Moves startFen={pos.fens[0]} sans={pos.sans} view={shown} onGo={look} kinds={kinds} />
           {!report && actions}
         </section>
 

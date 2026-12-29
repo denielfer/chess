@@ -4,7 +4,7 @@ import type { End } from "../play/game";
 import { fits } from "../analysis/graph";
 import { other, replay, START_FEN, turnOf, type Color } from "../shared/chess";
 import { whiteWin } from "../shared/score";
-import { lineIds, linesOf, OPENINGS, type Line } from "./lines";
+import { findLine, lineIds, OPENINGS, type Line } from "./lines";
 import { POSITIONS, type Position } from "./positions";
 
 /** Ahead, behind, or from the end of an opening line. */
@@ -28,8 +28,10 @@ export interface Task {
 /** What the side with the better position has more of. */
 export type Edge = "piece" | "minors" | "exchange" | "pawn" | "pawns" | "queen" | "pieces" | "activity";
 
-type Letter = "p" | "n" | "b" | "r" | "q";
+export type Letter = "p" | "n" | "b" | "r" | "q";
 const WORTH: Record<Letter, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+const LETTERS: Letter[] = ["q", "r", "b", "n", "p"];
+const worthOf = (d: Record<Letter, number>) => LETTERS.reduce((sum, l) => sum + d[l] * WORTH[l], 0);
 
 /** How many pieces of each kind this side has more than the other. */
 export function surplus(fen: string, side: Color): Record<Letter, number> {
@@ -44,7 +46,7 @@ export function surplus(fen: string, side: Color): Record<Letter, number> {
 export function edgeOf(fen: string, side: Color): Edge {
   const d = surplus(fen, side);
   const minor = d.n + d.b;
-  const points = (Object.keys(WORTH) as Letter[]).reduce((sum, l) => sum + d[l] * WORTH[l], 0);
+  const points = worthOf(d);
   if (d.q === 0 && d.r === -1 && minor === 2) return "minors";
   if (points <= 0) return "activity";
   if (d.q === 1) return "queen";
@@ -53,6 +55,40 @@ export function edgeOf(fen: string, side: Color): Edge {
   if (d.r === 1 && minor === -1) return "exchange";
   if (d.r === 0 && minor === 0) return d.p === 1 ? "pawn" : "pawns";
   return d.r >= 0 && minor >= 0 ? "piece" : "activity";
+}
+
+/** Kinds of piece and how many of each. */
+type Extra = [Letter, number][];
+
+export interface Balance {
+  /** Points this side is ahead; negative when it is behind. */
+  lead: number;
+  /** What each side has that the other has not, most valuable first. */
+  mine: Extra;
+  theirs: Extra;
+  text: string;
+}
+
+const NAME: Record<Letter, string> = { q: "queen", r: "rook", b: "bishop", n: "knight", p: "pawn" };
+const MANY = ["", "", "two", "three", "four", "five", "six", "seven", "eight"];
+
+/** "a rook and two pawns" */
+function inWords(extra: Extra): string {
+  const parts = extra.map(([l, n]) => (n === 1 ? `a ${NAME[l]}` : `${MANY[n] ?? n} ${NAME[l]}s`));
+  const last = parts.pop() ?? "";
+  return parts.length ? `${parts.join(", ")} and ${last}` : last;
+}
+
+/** The material on the board, from this side. */
+export function balanceOf(fen: string, side: Color): Balance {
+  const d = surplus(fen, side);
+  const mine = LETTERS.filter((l) => d[l] > 0).map((l): [Letter, number] => [l, d[l]]);
+  const theirs = LETTERS.filter((l) => d[l] < 0).map((l): [Letter, number] => [l, -d[l]]);
+  const text = mine.length && theirs.length ? `You have ${inWords(mine)} for ${inWords(theirs)}.`
+    : mine.length ? `You have ${inWords(mine)} more.`
+      : theirs.length ? `Your opponent has ${inWords(theirs)} more.`
+        : "Material is level.";
+  return { lead: worthOf(d), mine, theirs, text };
 }
 
 const EDGE: Record<Edge, { title: string; ahead: string; behind: string; convert: string; hold: string }> = {
@@ -155,12 +191,12 @@ export function taskIds(mode: Mode): string[] {
 
 /** The position with one of those ids. */
 export function taskOf(id: string): Task {
-  const [mode, name, side] = id.split("/");
+  const [mode, key] = id.split("/");
   if (mode === "opening") {
-    const opening = OPENINGS.find((o) => o.id === name)!;
-    return openingTask(opening.name, linesOf(opening, side as Color).find((l) => l.id === lineOf(id))!);
+    const { opening, line } = findLine(lineOf(id));
+    return openingTask(opening.name, line);
   }
-  const position = POSITIONS.find((p) => p.id === name)!;
+  const position = POSITIONS.find((p) => p.id === key)!;
   return mode === "convert" ? convertTask(position) : holdTask(position);
 }
 
@@ -244,15 +280,19 @@ export function reportOf(task: Task, startFen: string, moves: string[], end: End
   const after = score ?? win(moves.length);
   const mine = (ply: number) => (ply % 2 === 0) === (turnOf(startFen) === side);
 
-  // The engine changes its mind now and then: its own choice is never a slip.
-  const slip = (ply: number) => review.moves![ply].winLoss >= SLIP && review.positions![ply].best !== review.moves![ply].move;
+  // The engine changes its mind now and then: its own choice is never a slip. But it looks at one position
+  // at a time and does not see that a move repeats it for the third time or runs out the fifty moves.
+  const unseen = end?.reason === "threefold repetition" || end?.reason === "fifty-move rule" ? moves.length - 1 : -1;
+  const slip = (ply: number) =>
+    review.moves![ply].winLoss >= SLIP && (ply === unseen || review.positions![ply].best !== review.moves![ply].move);
 
   const turns = review.moves!
     .filter((m) => mine(m.ply) && slip(m.ply))
     .sort((a, b) => b.winLoss - a.winLoss)
     .slice(0, 3)
     .sort((a, b) => a.ply - b.ply)
-    .map((m) => ({ ply: m.ply, played: m.move, better: review.positions![m.ply].best, loss: Math.round(m.winLoss) }));
+    .map((m) => ({ ply: m.ply, played: m.move, better: review.positions![m.ply].best, loss: Math.round(m.winLoss) }))
+    .map((t) => (t.better === t.played ? { ...t, better: "" } : t));
   // Only those that the learner had the time to answer.
   const gifts = review.moves!.filter((m) => !mine(m.ply) && slip(m.ply) && m.ply + 1 < moves.length);
   const missed = gifts.filter((g) => slip(g.ply + 1)).length;
