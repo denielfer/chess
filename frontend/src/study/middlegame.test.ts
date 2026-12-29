@@ -3,7 +3,7 @@ import type { GameReview, MoveReview } from "../api";
 import { startProblem } from "../play/game";
 import { isLegal, other, replay, turnOf } from "../shared/chess";
 import {
-  edgeOf, endPasses, ENOUGH, MODES, nextTask, openingPool, ownMoves, parseProgress, pass, reportOf, see, surplus, taskAfter, tasksOf, type Progress, type Task,
+  edgeOf, endPasses, ENOUGH, MODES, nextTask, openingPool, ownMoves, parseProgress, pass, reportOf, see, surplus, taskAfter, taskIds, taskOf, type Progress, type Task,
 } from "./middlegame";
 import { POSITIONS } from "./positions";
 
@@ -28,14 +28,16 @@ describe("the positions", () => {
   });
 
   it("make tasks that can be told apart, each with its advice", () => {
-    const all = MODES.flatMap(tasksOf);
-    expect(new Set(all.map((t) => t.id)).size).toBe(all.length);
+    const ids = MODES.flatMap(taskIds);
+    expect(new Set(ids).size).toBe(ids.length);
+    const all = ids.map(taskOf);
+    expect(all.map((t) => t.id)).toEqual(ids);
     for (const t of all) {
       expect(t.title && t.about, t.id).toBeTruthy();
       expect(t.advice.every(Boolean) && new Set(t.advice).size === 3, t.id).toBe(true);
       expect(startProblem(t.fen), t.id).toBeNull();
     }
-    const [c, h] = [tasksOf("convert"), tasksOf("hold")];
+    const [c, h] = (["convert", "hold"] as const).map((mode) => all.filter((t) => t.mode === mode));
     c.forEach((t, i) => expect([h[i].fen, h[i].side]).toEqual([t.fen, other(t.side)]));
   });
 });
@@ -55,29 +57,29 @@ describe("what the better side has", () => {
 });
 
 describe("choosing a position", () => {
-  const list = ["a", "b", "c"].map((id) => task(id));
+  const list = ["a", "b", "c"];
   it("takes a new one first", () => {
-    expect(nextTask(list, { ...none, seen: ["a", "c"] }, () => 0.99).id).toBe("b");
-    expect(nextTask(list, none, () => 0.99).id).toBe("c");
-    expect(nextTask(list, none, () => 1).id).toBe("c");
+    expect(nextTask(list, { ...none, seen: ["a", "c"] }, () => 0.99)).toBe("b");
+    expect(nextTask(list, none, () => 0.99)).toBe("c");
+    expect(nextTask(list, none, () => 1)).toBe("c");
   });
   it("then the one seen longest ago that has not been passed, then any", () => {
-    expect(nextTask(list, { ...none, seen: ["b", "a", "c"], done: ["b"] }).id).toBe("a");
-    expect(nextTask(list, { ...none, seen: ["b", "a", "c"], done: ["a", "b", "c"] }).id).toBe("b");
+    expect(nextTask(list, { ...none, seen: ["b", "a", "c"], done: ["b"] })).toBe("a");
+    expect(nextTask(list, { ...none, seen: ["b", "a", "c"], done: ["a", "b", "c"] })).toBe("b");
   });
   it("prefers the openings already learned", () => {
-    const lines = [task("opening/x/white/one"), task("opening/x/white/two")];
+    const lines = ["opening/x/white/one", "opening/x/white/two"];
     expect(openingPool(lines, new Set(["x/white/two"]), none)).toEqual([lines[1]]);
-    expect(openingPool(lines, new Set(["x/white/two"]), { ...none, done: [lines[1].id] })).toBe(lines);
+    expect(openingPool(lines, new Set(["x/white/two"]), { ...none, done: [lines[1]] })).toBe(lines);
     expect(openingPool(lines, new Set(), none)).toBe(lines);
   });
   it("does not give the same position twice in a row, not even the only one learned", () => {
-    const lines = ["one", "two", "three"].map((l) => task(`opening/x/white/${l}`, "opening"));
-    const p = see(none, lines[1].id);
+    const lines = ["one", "two", "three"].map((l) => `opening/x/white/${l}`);
+    const p = see(none, lines[1]);
     expect(taskAfter(undefined, "opening", lines, new Set(["x/white/two"]), p)).toBe(lines[1]);
-    expect(taskAfter(lines[1].id, "opening", lines, new Set(["x/white/two"]), p, () => 0)).toBe(lines[0]);
-    expect(taskAfter(lines[1].id, "opening", lines, new Set(["x/white/two", "x/white/three"]), p)).toBe(lines[2]);
-    expect(taskAfter("a", "convert", list, new Set(), see(none, "a"), () => 0).id).toBe("b");
+    expect(taskAfter(lines[1], "opening", lines, new Set(["x/white/two"]), p, () => 0)).toBe(lines[0]);
+    expect(taskAfter(lines[1], "opening", lines, new Set(["x/white/two", "x/white/three"]), p)).toBe(lines[2]);
+    expect(taskAfter("a", "convert", list, new Set(), see(none, "a"), () => 0)).toBe("b");
   });
   it("remembers without repeating", () => {
     expect(see(see(see(none, "a"), "b"), "a").seen).toEqual(["b", "a"]);

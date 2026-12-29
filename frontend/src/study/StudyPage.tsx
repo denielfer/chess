@@ -1,22 +1,20 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { errorText, library, type Game, type Preset, type Settings } from "../api";
 import { parseSetup } from "../play/setup";
 import { CarlsenList } from "./CarlsenList";
-import { linesOf, OPENINGS, sidesOf } from "./lines";
+import { OPENINGS } from "./lines";
 import {
-  openingTask, pass, readProgress, saveProgress, see, taskAfter, tasksOf, type Mode, type Progress, type Task,
+  openingTask, pass, readProgress, saveProgress, see, taskAfter, taskIds, taskOf, type Mode, type Progress, type Task,
 } from "./middlegame";
 import { MiddlegamePart } from "./MiddlegamePart";
+import { OpeningsPart } from "./OpeningsPart";
 import { OpeningView } from "./OpeningView";
-import { byUse, MASTERS, percent } from "./popular";
 import { readLearned, saveLearned } from "./practice";
 import { TrainingView } from "./TrainingView";
 import type { OpeningText } from "./types";
 import "./study.css";
 
 export interface StudyPageProps { settings: Settings; active: boolean; onAnalyse: (g: Game) => void }
-
-const LIST = byUse(OPENINGS).map((opening) => ({ opening, ids: sidesOf(opening).flatMap((side) => linesOf(opening, side)).map((l) => l.id) }));
 
 /** The opening on screen and, when a list pointed to one line of it, the name of that line. */
 interface Shown { opening: OpeningText; line?: string }
@@ -46,7 +44,6 @@ export function StudyPage({ settings, active, onAnalyse }: StudyPageProps) {
   const [progress, setProgress] = useState(readProgress);
   const [opponents, setOpponents] = useState<Preset[] | null>(null);
   const [error, setError] = useState("");
-  const tasks = useMemo(() => ({ convert: tasksOf("convert"), hold: tasksOf("hold"), opening: tasksOf("opening") }), []);
   const opponent = opponentOf(opponents, progress.opponent);
 
   // Each visit, because opponents are made and deleted on the Play page.
@@ -69,7 +66,7 @@ export function StudyPage({ settings, active, onAnalyse }: StudyPageProps) {
     keep(see(progress, task.id));
     setTraining({ task, run: (training?.run ?? 0) + 1 });
   };
-  const next = (mode: Mode) => train(taskAfter(training?.task.id, mode, tasks[mode], learned, progress));
+  const next = (mode: Mode) => train(taskOf(taskAfter(training?.task.id, mode, taskIds(mode), learned, progress)));
 
   return (
     <>
@@ -101,62 +98,27 @@ export function StudyPage({ settings, active, onAnalyse }: StudyPageProps) {
             onBack={() => setShown(null)}
             onPlayOn={opponent && ((line) => train(openingTask(shown.opening.name, line)))}
           />
-        ) : list()}
+        ) : (
+          <div className="sy-page">
+            <h2>Study</h2>
+            <MiddlegamePart
+              progress={progress}
+              opponents={opponents}
+              opponent={opponent}
+              error={error}
+              onOpponent={(id) => keep({ ...progress, opponent: id })}
+              onStart={next}
+            />
+            <OpeningsPart learned={learned} onOpen={(opening) => setShown({ opening })} />
+            <CarlsenList
+              onOpen={({ opening, line }) => {
+                const found = OPENINGS.find((o) => o.id === opening);
+                if (found) setShown({ opening: found, line });
+              }}
+            />
+          </div>
+        )}
       </div>
     </>
   );
-
-  function list() {
-  return (
-    <div className="sy-page">
-      <h2>Study</h2>
-      <MiddlegamePart
-        tasks={tasks}
-        progress={progress}
-        opponents={opponents}
-        opponent={opponent}
-        error={error}
-        onOpponent={(id) => keep({ ...progress, opponent: id })}
-        onStart={next}
-      />
-      <section className="sy-part" aria-labelledby="sy-openings">
-        <h3 id="sy-openings">Openings</h3>
-        <p className="muted">The most played first. Each one shows how to play it and how to play against it: the main line, then the alternatives.</p>
-        <ol className="sy-list">
-          {LIST.map(({ opening: o, ids }, i) => {
-            const done = ids.filter((id) => learned.has(id)).length;
-            return (
-              <li key={o.id}>
-                <button className="sy-card" onClick={() => setShown({ opening: o })}>
-                  <span className="sy-title">
-                    <span className="muted num">{i + 1}</span>
-                    <strong>{o.name}</strong>
-                    <span className="num">{percent(MASTERS.games[o.id] / MASTERS.total)}</span>
-                  </span>
-                  <span className="num sy-start">{o.start}</span>
-                  <span className="muted">{o.idea}</span>
-                  <span className="sy-foot">
-                    <span>For {o.defence ? "Black" : "White"}</span>
-                    <span className="num">{done ? `${done} of ${ids.length} lines learned` : `${ids.length} lines`}</span>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-        <p className="muted sy-about">
-          The percentages are of about 1.1 million games since 2016 in the Lichess masters database: titled and other strong players,
-          not only grandmasters. The Queen's Gambit includes the Slav and the Semi-Slav. One game in six could not be sorted into an opening, so
-          neighbours with close numbers may swap places.
-        </p>
-      </section>
-      <CarlsenList
-        onOpen={({ opening, line }) => {
-          const found = OPENINGS.find((o) => o.id === opening);
-          if (found) setShown({ opening: found, line });
-        }}
-      />
-    </div>
-  );
-  }
 }

@@ -4,7 +4,7 @@ import type { End } from "../play/game";
 import { fits } from "../analysis/graph";
 import { other, replay, START_FEN, turnOf, type Color } from "../shared/chess";
 import { whiteWin } from "../shared/score";
-import { linesOf, OPENINGS, sidesOf, type Line } from "./lines";
+import { lineIds, linesOf, OPENINGS, type Line } from "./lines";
 import { POSITIONS, type Position } from "./positions";
 
 /** Ahead, behind, or from the end of an opening line. */
@@ -147,33 +147,43 @@ export function openingTask(opening: string, line: Line): Task {
 
 const lineOf = (task: string) => task.slice("opening/".length);
 
-/** Every position of a kind of training. */
-export function tasksOf(mode: Mode): Task[] {
-  if (mode === "convert") return POSITIONS.map(convertTask);
-  if (mode === "hold") return POSITIONS.map(holdTask);
-  return OPENINGS.flatMap((o) => sidesOf(o).flatMap((side) => linesOf(o, side)).map((l) => openingTask(o.name, l)));
+/** Every position of a kind of training. Only ids: playing all the openings to their end takes a while. */
+export function taskIds(mode: Mode): string[] {
+  if (mode === "opening") return OPENINGS.flatMap(lineIds).map((id) => `opening/${id}`);
+  return POSITIONS.map((p) => `${mode}/${p.id}`);
+}
+
+/** The position with one of those ids. */
+export function taskOf(id: string): Task {
+  const [mode, name, side] = id.split("/");
+  if (mode === "opening") {
+    const opening = OPENINGS.find((o) => o.id === name)!;
+    return openingTask(opening.name, linesOf(opening, side as Color).find((l) => l.id === lineOf(id))!);
+  }
+  const position = POSITIONS.find((p) => p.id === name)!;
+  return mode === "convert" ? convertTask(position) : holdTask(position);
 }
 
 /** What the player has done, by task id. Seen goes from oldest to newest. */
 export interface Progress { opponent: string; done: string[]; seen: string[] }
 
 /** The lines already learned and not passed here; without any, every line will do. */
-export function openingPool(tasks: Task[], learned: Set<string>, p: Progress): Task[] {
-  const known = tasks.filter((t) => learned.has(lineOf(t.id)) && !p.done.includes(t.id));
+export function openingPool(tasks: string[], learned: Set<string>, p: Progress): string[] {
+  const known = tasks.filter((id) => learned.has(lineOf(id)) && !p.done.includes(id));
   return known.length ? known : tasks;
 }
 
 /** A position not seen yet, else the one seen longest ago among those not passed, else among all. */
-export function nextTask(tasks: Task[], p: Progress, random: () => number = Math.random): Task {
-  const fresh = tasks.filter((t) => !p.seen.includes(t.id));
+export function nextTask(tasks: string[], p: Progress, random: () => number = Math.random): string {
+  const fresh = tasks.filter((id) => !p.seen.includes(id));
   if (fresh.length) return fresh[Math.min(fresh.length - 1, Math.floor(random() * fresh.length))];
-  const open = tasks.filter((t) => !p.done.includes(t.id));
-  return [...(open.length ? open : tasks)].sort((a, b) => p.seen.indexOf(a.id) - p.seen.indexOf(b.id))[0];
+  const open = tasks.filter((id) => !p.done.includes(id));
+  return [...(open.length ? open : tasks)].sort((a, b) => p.seen.indexOf(a) - p.seen.indexOf(b))[0];
 }
 
 /** What follows `current`, which must not come back at once, not even as the only line learned. */
-export function taskAfter(current: string | undefined, mode: Mode, tasks: Task[], learned: Set<string>, p: Progress, random?: () => number): Task {
-  const others = tasks.filter((t) => t.id !== current);
+export function taskAfter(current: string | undefined, mode: Mode, tasks: string[], learned: Set<string>, p: Progress, random?: () => number): string {
+  const others = tasks.filter((id) => id !== current);
   return nextTask(mode === "opening" ? openingPool(others, learned, p) : others, p, random);
 }
 

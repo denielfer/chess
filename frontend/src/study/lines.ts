@@ -64,6 +64,11 @@ function comments(lines: LineText[]): Map<string, string> {
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
+const idOf = (o: OpeningText, side: Color, l: LineText) => `${o.id}/${side}/${slug(l.name)}`;
+
+/** The ids of the lines of both sides. Cheap: no move is played. */
+export const lineIds = (o: OpeningText): string[] => sidesOf(o).flatMap((side) => o[side].map((l) => idOf(o, side, l)));
+
 /** The lines of one side, main line first. Throws if a move cannot be played. */
 export function linesOf(o: OpeningText, side: Color): Line[] {
   const own = comments(o[side]);
@@ -76,6 +81,6 @@ export function linesOf(o: OpeningText, side: Color): Line[] {
       const path = pathOf(list, i);
       return { uci: m.from + m.to + (m.promotion ?? ""), san: m.san, why: t.why || own.get(path) || theirs.get(path) || "" };
     });
-    return { id: `${o.id}/${side}/${slug(l.name)}`, side, name: l.name, about: l.about, plan: l.plan, steps };
+    return { id: idOf(o, side, l), side, name: l.name, about: l.about, plan: l.plan, steps };
   });
 }

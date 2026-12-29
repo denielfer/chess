@@ -1,5 +1,5 @@
 import type { Preset } from "../api";
-import { MODES, type Mode, type Progress, type Task } from "./middlegame";
+import { MODES, taskIds, type Mode, type Progress } from "./middlegame";
 import { MODE_NAME } from "./TrainingView";
 
 const ABOUT: Record<Mode, string> = {
@@ -9,7 +9,6 @@ const ABOUT: Record<Mode, string> = {
 };
 
 interface Props {
-  tasks: Record<Mode, Task[]>;
   progress: Progress;
   /** null while they load. */
   opponents: Preset[] | null;
@@ -19,7 +18,7 @@ interface Props {
   onStart: (mode: Mode) => void;
 }
 
-export function MiddlegamePart({ tasks, progress, opponents, opponent, error, onOpponent, onStart }: Props) {
+export function MiddlegamePart({ progress, opponents, opponent, error, onOpponent, onStart }: Props) {
   const done = new Set(progress.done);
   return (
     <section className="sy-part" aria-labelledby="sy-middlegame">
@@ -36,14 +35,15 @@ export function MiddlegamePart({ tasks, progress, opponents, opponent, error, on
       {error && <p role="alert">The opponents could not be loaded. {error}</p>}
       <ol className="sy-list">
         {MODES.map((mode) => {
-          const n = tasks[mode].filter((t) => done.has(t.id)).length;
+          const ids = taskIds(mode);
+          const n = ids.filter((id) => done.has(id)).length;
           return (
             <li key={mode}>
               <button className="sy-card" disabled={!opponent} onClick={() => onStart(mode)}>
                 <span className="sy-title"><strong>{MODE_NAME[mode]}</strong></span>
                 <span />
                 <span className="muted">{ABOUT[mode]}</span>
-                <span className="sy-foot num">{n ? `${n} of ${tasks[mode].length} passed` : `${tasks[mode].length} positions`}</span>
+                <span className="sy-foot num">{n ? `${n} of ${ids.length} passed` : `${ids.length} positions`}</span>
               </button>
             </li>
           );
