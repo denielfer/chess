@@ -25,6 +25,7 @@ const engineSHA256 = "45bc8e4969147db9c2eb533810637994619bff0eacc81ccfd985439490
 var (
 	errClosed = errors.New("the app is closing")
 	errHung   = errors.New("the chess engine stopped responding and was closed; it restarts on the next use")
+	errStuck  = errors.New("the chess engine got stuck in a search and was closed; it restarts on the next use")
 )
 
 // timeouts are fields so that tests can shorten them.
@@ -33,9 +34,10 @@ type timeouts struct {
 	ready     time.Duration // answer to isready, on top of the time to clear the hash
 	idle      time.Duration // silence before a ping, and again before giving up
 	stop      time.Duration // from "stop" to "bestmove"
+	stuck     time.Duration // least time without progress before a search counts as stuck
 }
 
-var defaultTimeouts = timeouts{handshake: 20 * time.Second, ready: 10 * time.Second, idle: 5 * time.Second, stop: 5 * time.Second}
+var defaultTimeouts = timeouts{handshake: 20 * time.Second, ready: 10 * time.Second, idle: 5 * time.Second, stop: 5 * time.Second, stuck: 15 * time.Second}
 
 // launcher starts engine processes and makes sure none is left behind.
 type launcher struct {
@@ -410,9 +412,39 @@ type search struct {
 	command func() (goLine string, limit time.Duration)
 	onInfo  func(info)
 	onTick  func() // every tickEvery while searching; may be nil
+	// onRestart is called when a stuck engine was replaced and the search starts again.
+	onRestart func()
 }
 
-const tickEvery = 50 * time.Millisecond
+const (
+	tickEvery  = 50 * time.Millisecond
+	goInfinite = "go infinite"
+	// A search is stuck when the next result takes this many times longer than everything
+	// before it. Healthy searches stay far below, however deep they are.
+	stuckFactor = 4
+)
+
+// progress notices a search that runs at full speed without ever finishing a depth.
+// Stockfish 19 does that now and then, mostly with a hash filled by other positions. It
+// still answers isready, so the ping cannot tell.
+type progress struct {
+	least       time.Duration
+	begun, last time.Time
+	depth, rank int
+}
+
+func (g *progress) add(in info, now time.Time) {
+	if !in.hasScore || in.bound || len(in.pv) == 0 {
+		return
+	}
+	if in.depth > g.depth || (in.depth == g.depth && in.rank > g.rank) {
+		g.depth, g.rank, g.last = in.depth, in.rank, now
+	}
+}
+
+func (g *progress) stuck(now time.Time) bool {
+	return now.Sub(g.last) > max(g.least, stuckFactor*g.last.Sub(g.begun))
+}
 
 // slot owns one engine process, started on first use, and runs one search at a time.
 type slot struct {
@@ -484,7 +516,22 @@ func (s *slot) run(ctx context.Context, q search) (string, error) {
 	return best, err
 }
 
+// search replaces an engine that gets stuck, once: a new process has an empty hash.
 func (s *slot) search(ctx context.Context, q search) (string, error) {
+	best, err := s.try(ctx, q, false)
+	if !errors.Is(err, errStuck) || ctx.Err() != nil {
+		return best, err
+	}
+	s.launcher.log.Warn("the engine got stuck in a search and is replaced", "position", q.pos.command())
+	if q.onRestart != nil {
+		q.onRestart()
+	}
+	return s.try(ctx, q, true)
+}
+
+// try runs the search on the current engine. When it gets stuck, the engine is killed and
+// the error is errStuck, but on the last try it is told to stop and what it has counts.
+func (s *slot) try(ctx context.Context, q search, last bool) (string, error) {
 	for {
 		fresh, err := s.ensure()
 		if err != nil {
@@ -519,6 +566,10 @@ func (s *slot) search(ctx context.Context, q search) (string, error) {
 
 	var stoppedAt, pingedAt time.Time
 	lastSeen := time.Now()
+	reached := progress{least: p.limits.stuck, begun: lastSeen, last: lastSeen}
+	// A time limit ends a stuck search anyway. On the last try, a search that the user
+	// has to stop may as well go on.
+	watched := limit == 0 && !(last && goLine == goInfinite)
 	stop := func() error {
 		if !stoppedAt.IsZero() {
 			return nil
@@ -546,6 +597,7 @@ func (s *slot) search(ctx context.Context, q search) (string, error) {
 				if !ok {
 					break
 				}
+				reached.add(in, lastSeen)
 				if q.onInfo != nil && !cancelled {
 					q.onInfo(in)
 				}
@@ -566,6 +618,12 @@ func (s *slot) search(ctx context.Context, q search) (string, error) {
 				!pingedAt.IsZero() && time.Since(pingedAt) > p.limits.idle:
 				p.kill()
 				return "", errHung
+			case watched && stoppedAt.IsZero() && reached.stuck(time.Now()):
+				if !last {
+					p.kill()
+					return "", errStuck
+				}
+				err = stop()
 			case pingedAt.IsZero() && time.Since(lastSeen) > p.limits.idle:
 				// A long silence is normal deep in a search, but an engine must
 				// answer isready even then.

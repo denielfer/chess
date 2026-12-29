@@ -28,7 +28,7 @@ func analysisCommand(depth, moveTimeMs int) (string, time.Duration) {
 		limit = time.Duration(moveTimeMs)*time.Millisecond + 500*time.Millisecond
 	}
 	if len(parts) == 0 {
-		return "go infinite", 0
+		return goInfinite, 0
 	}
 	return "go " + strings.Join(parts, " "), limit
 }
@@ -79,7 +79,8 @@ func (s *Service) analyse(ctx context.Context, generation int, pos position, req
 				sendIfDue()
 			}
 		},
-		onTick: sendIfDue,
+		onTick:    sendIfDue,
+		onRestart: c.restart,
 	})
 	if ctx.Err() != nil {
 		return

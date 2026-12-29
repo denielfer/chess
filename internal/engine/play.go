@@ -54,7 +54,8 @@ func (s *Service) bestMove(ctx context.Context, req model.MoveRequest) (model.Mo
 			command: func() (string, time.Duration) {
 				return moveCommand(req, limit, pos.white, time.Since(start))
 			},
-			onInfo: func(in info) { c.add(in) },
+			onInfo:    func(in info) { c.add(in) },
+			onRestart: c.restart,
 		})
 		c.finish()
 		return best, c, err
