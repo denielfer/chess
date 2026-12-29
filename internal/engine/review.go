@@ -87,6 +87,8 @@ func (s *Service) evaluate(ctx context.Context, pos position, depth, moveTimeMs 
 		pos:      pos,
 		command:  func() (string, time.Duration) { return analysisCommand(depth, moveTimeMs) },
 		onInfo:   func(in info) { c.add(in) },
+
+		onRestart: c.restart,
 	})
 	if err != nil {
 		return model.PositionEval{}, nil, err

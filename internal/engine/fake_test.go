@@ -24,6 +24,8 @@ const (
 	moveEndless  = "f2f3" // searches until stopped
 	moveNoMoves  = "g2g3" // no legal moves, waits for stop
 	moveExitIdle = "h2h3" // normal, then exits after the answer
+	moveStuck    = "a2a4" // stays at depth 12 until stopped
+	moveStuckOne = "b2b4" // the same, but only in the first search of the test
 )
 
 func TestMain(m *testing.M) {
@@ -43,6 +45,10 @@ func runFake(mode string) {
 		logFile, _ = os.OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	}
 	first, endless := "", false
+	stuck := func() {
+		fmt.Println("info depth 12 multipv 1 score cp 12 nodes 100 nps 1000 time 1 pv e7e5 b1c3")
+		endless = true
+	}
 	sc := bufio.NewScanner(os.Stdin)
 	for sc.Scan() {
 		line := sc.Text()
@@ -79,6 +85,16 @@ func runFake(mode string) {
 			case moveNoMoves:
 				fmt.Println("info depth 0 score mate 0")
 				endless = true
+			case moveStuck:
+				stuck()
+			case moveStuckOne:
+				if b, _ := os.ReadFile(os.Getenv("FAKE_LOG")); strings.Count(string(b), "\ngo ") == 1 {
+					stuck()
+					break
+				}
+				// The lower depth must not take the place of the lines of the first engine.
+				fmt.Println("info depth 5 multipv 1 score cp 5 nodes 50 nps 1000 time 1 pv d7d5")
+				fmt.Println("info depth 24 multipv 1 score cp 24 nodes 500 nps 1000 time 9 pv e7e5 g1f3\nbestmove e7e5")
 			case moveEndless:
 				for d := 1; d <= 20; d++ {
 					fmt.Printf("info depth %d multipv 1 score cp %d nodes %d nps 1000 time 1 pv e7e5\n", d, d, d*100)
@@ -192,7 +208,7 @@ func newFakeService(t *testing.T, mode string) (*Service, *recorder, string) {
 	s, r := newTestService(t, exe)
 	s.launcher.skipVerify = true
 	s.launcher.env = []string{"FAKE_UCI=" + mode, "FAKE_LOG=" + log}
-	s.launcher.limits = timeouts{handshake: 10 * time.Second, ready: 10 * time.Second, idle: 700 * time.Millisecond, stop: 500 * time.Millisecond}
+	s.launcher.limits = timeouts{handshake: 10 * time.Second, ready: 10 * time.Second, idle: 700 * time.Millisecond, stop: 500 * time.Millisecond, stuck: 300 * time.Millisecond}
 	return s, r, log
 }
 
@@ -375,6 +391,113 @@ func TestFakeAnalysis(t *testing.T) {
 
 	if err := s.StartAnalysis(model.AnalysisRequest{Moves: []string{"e2e4\nquit"}}); err == nil {
 		t.Fatal("invalid move accepted")
+	}
+}
+
+func TestFakeStuckSearch(t *testing.T) {
+	t.Parallel()
+	handshakes := func(log string) int { return strings.Count(commands(t, log), "uci\n") }
+	for _, c := range []struct {
+		name, move   string
+		depth, score int
+	}{
+		{"once", moveStuckOne, 24, -24},
+		{"always", moveStuck, 12, -12}, // the second engine is stopped and its result counts
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			t.Run("analysis", func(t *testing.T) {
+				t.Parallel()
+				s, r, log := newFakeService(t, "ok")
+				if err := s.StartAnalysis(model.AnalysisRequest{SessionID: "a", Moves: []string{c.move}, MultiPV: 1, Depth: 24}); err != nil {
+					t.Fatal(err)
+				}
+				r.waitFor(t, "the end", func() bool { a := r.analyses(); return len(a) > 0 && a[len(a)-1].Done })
+				a := r.analyses()
+				for i, u := range a {
+					if u.Error != "" || (i > 0 && u.Depth < a[i-1].Depth) {
+						t.Errorf("%+v", u)
+					}
+				}
+				if u := a[len(a)-1]; u.Depth != c.depth || len(u.Lines) != 1 || u.Lines[0].Score.Cp != c.score {
+					t.Errorf("%+v", u)
+				}
+				if n := handshakes(log); n != 2 {
+					t.Errorf("%d engines started, want 2", n)
+				}
+			})
+			t.Run("review", func(t *testing.T) {
+				t.Parallel()
+				s, r, _ := newFakeService(t, "ok")
+				if err := s.StartReview(model.ReviewRequest{ID: "r", Moves: []string{c.move}, Depth: 24}); err != nil {
+					t.Fatal(err)
+				}
+				r.waitFor(t, "the review", func() bool { p := r.reviews(); return len(p) > 0 && p[len(p)-1].Finished })
+				all := r.reviews()
+				last := all[len(all)-1]
+				if last.Error != "" || last.Review == nil {
+					t.Fatalf("%+v", last)
+				}
+				if e := last.Review.Positions[1]; e.Best != "e7e5" || e.Depth != c.depth || e.Score.Cp != c.score {
+					t.Errorf("%+v", e)
+				}
+			})
+			t.Run("move", func(t *testing.T) {
+				t.Parallel()
+				s, _, _ := newFakeService(t, "ok")
+				req := request(c.move)
+				req.Preset.Limit = model.Limit{Depth: 24}
+				if got, err := s.BestMove(req); err != nil || got.Move != "e7e5" || got.Depth != c.depth {
+					t.Errorf("%+v, %v", got, err)
+				}
+			})
+		})
+	}
+
+	// Without a limit there is one replacement, then the search goes on until stopped.
+	t.Run("endless", func(t *testing.T) {
+		t.Parallel()
+		s, r, log := newFakeService(t, "ok")
+		if err := s.StartAnalysis(model.AnalysisRequest{SessionID: "a", Moves: []string{moveStuck}, MultiPV: 1}); err != nil {
+			t.Fatal(err)
+		}
+		r.waitFor(t, "the second engine", func() bool {
+			b, _ := os.ReadFile(log)
+			return strings.Count(string(b), goInfinite+"\n") == 2
+		})
+		time.Sleep(time.Second)
+		if a := r.analyses(); len(a) == 0 || a[len(a)-1].Done || a[len(a)-1].Error != "" {
+			t.Errorf("%+v", a)
+		}
+		if n := handshakes(log); n != 2 {
+			t.Errorf("%d engines started, want 2", n)
+		}
+	})
+}
+
+func TestProgress(t *testing.T) {
+	t.Parallel()
+	start := time.Now()
+	at := func(s int) time.Time { return start.Add(time.Duration(s) * time.Second) }
+	line := func(depth, rank int) info {
+		return info{depth: depth, rank: rank, hasScore: true, pv: []string{"e2e4"}}
+	}
+	g := progress{least: 15 * time.Second, begun: start, last: start}
+	if g.stuck(at(15)) || !g.stuck(at(16)) {
+		t.Error("nothing at all: want stuck after 15 s")
+	}
+	g.add(line(12, 1), at(1))
+	g.add(line(11, 3), at(9)) // the previous depth, printed again
+	g.add(line(12, 1), at(9))
+	bound := line(13, 1)
+	bound.bound = true
+	g.add(bound, at(9))
+	if g.stuck(at(16)) || !g.stuck(at(17)) {
+		t.Error("repeated lines and bounds are no progress")
+	}
+	g.add(line(12, 2), at(60)) // a deep search takes its time
+	if g.stuck(at(300)) || !g.stuck(at(301)) {
+		t.Error("after 60 s: want stuck after 240 s more")
 	}
 }
 

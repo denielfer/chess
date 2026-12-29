@@ -273,11 +273,15 @@ func (c *collector) add(in info) bool {
 	return published
 }
 
+// restart prepares for the same search from the beginning. The published lines stay until
+// the new search is as deep.
+func (c *collector) restart() { c.batch, c.batchDepth, c.latest = nil, 0, info{} }
+
 // finish publishes what is left when the search is over.
 func (c *collector) finish() { c.publish() }
 
 func (c *collector) publish() bool {
-	if len(c.batch) == 0 || len(c.batch) < len(c.lines) {
+	if len(c.batch) == 0 || len(c.batch) < len(c.lines) || c.batchDepth < c.depth {
 		return false
 	}
 	c.lines, c.depth = c.batch, c.batchDepth
