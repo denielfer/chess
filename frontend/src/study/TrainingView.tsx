@@ -60,7 +60,8 @@ export function TrainingView({ task, opponent, settings, active, backLabel, onBa
   };
   useEffect(() => start(task.fen), []);
 
-  useEngineMoves(stopped ? { ...state, game: null } : state, dispatch);
+  // Not from a hidden page: a game in Play would wait for this move with its clock running.
+  useEngineMoves(stopped || !active ? { ...state, game: null } : state, dispatch);
   useGameSounds(game, settings);
 
   const moves = useMemo(() => (game ? movesOf(game) : []), [game?.plies]);
