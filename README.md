@@ -87,7 +87,7 @@ The picture shows Paul Morphy's "Opera Game", played in Paris in 1858.
   Mistake, Missed chance and Blunder. For the weaker ones the review shows the better move.
 
 A game pasted in **Analysis** is not kept. To keep it, import it in **Games**, where you can
-also search, filter and delete games.
+also search, sort, filter and delete games, and see your record against each opponent.
 
 ## Puzzles
 
@@ -140,6 +140,12 @@ from the [Lichess masters database](https://lichess.org/analysis#explorer) and t
 | --- | --- | --- |
 | Game, analysis and study | Left, Right | previous or next move |
 | Game, analysis and study | Home, End | first or last position |
+| Game and analysis | F | flip the board |
+| Puzzles | H | hint |
+| Puzzles | Enter | next puzzle, once this one is over |
+| Study | H | hint, in practice and training |
+| Everywhere | Ctrl+1 to Ctrl+6 | go to a page |
+| Everywhere | ? | list of keys |
 | Analysis | Up, Down | change to another line |
 | Analysis | Esc | back to the game |
 | Analysis | Backspace or Ctrl+Z | undo a move you added |
