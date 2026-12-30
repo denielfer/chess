@@ -2,6 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { type Game as GameRecord, type Preset, type Settings } from "../api";
 import { classOf } from "../analysis/classes";
 import { EvalGraph } from "../analysis/EvalGraph";
+import { AfterGame } from "../play/AfterGame";
 import { endText, engineToMove, initialState, movesOf, reducer, takeBackTo, toRecord } from "../play/game";
 import { useEngineMoves, useGameSounds } from "../play/hooks";
 import { Board, type Mark } from "../shared/Board";
@@ -16,6 +17,7 @@ import { endPasses, ENOUGH, ownMoves, reportOf, type Mode, type Task } from "./m
 import { Moves } from "./Moves";
 import { numbered } from "./numbered";
 import { sideName } from "./practice";
+import { Room } from "./Room";
 import { TrainingResult } from "./TrainingResult";
 import { TrainingStatus } from "./TrainingStatus";
 import { useHintRequest, useHintSearch } from "./useHint";
@@ -108,8 +110,9 @@ export function TrainingView({ task, opponent, settings, active, backLabel, onBa
     const key = e.key.toLowerCase();
     const to = stepTo(e.key, shown, total);
     if (e.defaultPrevented || inField(e.target)) return false;
-    if (key === "backspace" || (key === "z" && (e.ctrlKey || e.metaKey))) takeBack();
-    else if (!plainKey(e)) return false;
+    if (key === "backspace" || (key === "z" && (e.ctrlKey || e.metaKey))) {
+      if (!e.repeat) takeBack(); // held down, it would take back the whole game
+    } else if (!plainKey(e)) return false;
     else if (key === "h") askHint();
     else if (to !== undefined) look(to);
     else return false;
@@ -134,14 +137,17 @@ export function TrainingView({ task, opponent, settings, active, backLabel, onBa
   const again = (
     <button className="with-icon" aria-disabled={fresh} onClick={() => { if (!fresh) start(task.fen); }}><Icon name="again" />Start again</button>
   );
+  const list = <Moves startFen={pos.fens[0]} sans={pos.sans} view={shown} onGo={look} kinds={kinds} />;
   const checkAgain = failure && <button className="with-icon" onClick={retry}><Icon name="again" />Check again</button>;
+  /** What gives the report its height. */
+  const place = report ? `${report.title} ${report.gifts > 0} ${report.turns.map((t) => t.ply)}` : "";
   const actions = over ? (
-    <div className="row">
+    <AfterGame className="row" place={place + !!failure}>
       <button className="with-icon primary" onClick={onNext}><Icon name="forward" />Next position</button>
       {checkAgain}
       {again}
       {report && <button className="with-icon" onClick={() => onAnalyse(toRecord(game, settings.playerName, new Date()))}><Icon name="analysis" />Analyse</button>}
-    </div>
+    </AfterGame>
   ) : (
     <div className="sy-actions sy-game">
       <button className="with-icon" aria-disabled={!canTakeBack} title="Take back your last move (Backspace)" onClick={takeBack}><Icon name="undo" />Take back</button>
@@ -188,30 +194,34 @@ export function TrainingView({ task, opponent, settings, active, backLabel, onBa
               {own}{own < ENOUGH && !over && ` of ${ENOUGH}`}<span className="sy-word"> {own === 1 && over ? "move" : "moves"}</span>
             </span>
           </div>
-          {!over && (
-            <TrainingStatus
-              game={game}
-              mode={task.mode}
-              own={own}
-              queued={queued}
-              hint={hint.asked && { ...found, error: hint.asked.error, done: !!hint.asked.move }}
-              failure={failure}
-              onRetry={() => dispatch({ type: "retry", now: performance.now() })}
-            />
-          )}
-          {over && !report && (
-            <div className="sy-text" role="status">
-              <p><strong>{game.end ? endText(game.end, me, config.preset.name).title : "Stopped."}</strong></p>
-              {failure ? <p>The game could not be checked. {failure}</p> : (
-                <>
-                  <p>Checking your moves…</p>
-                  <progress max={checks.length} value={ready} aria-label="Moves checked" />
-                </>
+          {!report && (
+            <Room>
+              {over ? (
+                <div className="sy-text" role="status">
+                  <p><strong>{game.end ? endText(game.end, me, config.preset.name).title : "Stopped."}</strong></p>
+                  {failure ? <p>The game could not be checked. {failure}</p> : (
+                    <>
+                      <p>Checking your moves…</p>
+                      <progress max={checks.length} value={ready} aria-label="Moves checked" />
+                    </>
+                  )}
+                </div>
+              ) : (
+                <TrainingStatus
+                  game={game}
+                  mode={task.mode}
+                  own={own}
+                  queued={queued}
+                  hint={hint.asked && { ...found, error: hint.asked.error, done: !!hint.asked.move }}
+                  failure={failure}
+                  onRetry={() => dispatch({ type: "retry", now: performance.now() })}
+                />
               )}
-            </div>
+              {list}
+            </Room>
           )}
           {report && (
-            <TrainingResult report={report} counts={counts} takenBack={takenBack} hints={hints} deep={deep} failure={failure} fens={pos.fens} shown={shown} onLook={look} onPlay={(ply) => start(pos.fens[ply])}>
+            <TrainingResult report={report} place={place} counts={counts} takenBack={takenBack} hints={hints} deep={deep} failure={failure} fens={pos.fens} shown={shown} onLook={look} onPlay={(ply) => start(pos.fens[ply])}>
               <div className="sy-review">
                 <button aria-label="Previous move" title={"Previous move (\u2190)"} aria-disabled={shown === 0} onClick={() => look(shown - 1)}><Icon name="previous" /></button>
                 <button aria-label="Next move" title={"Next move (\u2192)"} aria-disabled={shown === total} onClick={() => look(shown + 1)}><Icon name="next" /></button>
@@ -231,8 +241,7 @@ export function TrainingView({ task, opponent, settings, active, backLabel, onBa
           {report && review && (
             <EvalGraph positions={review.positions!} moves={review.moves!} labels={labelsOf(pos.fens, pos.sans)} current={shown} onGo={look} player={me} />
           )}
-          <Moves startFen={pos.fens[0]} sans={pos.sans} view={shown} onGo={look} kinds={kinds} />
-          {!report && actions}
+          {report ? list : actions}
         </section>
 
         {!over && (

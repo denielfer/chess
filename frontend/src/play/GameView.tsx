@@ -8,6 +8,7 @@ import { play } from "../shared/sound";
 import { useLive } from "../shared/useLive";
 import { useOpening } from "../shared/useOpening";
 import { other, type Color } from "../shared/chess";
+import { AfterGame } from "./AfterGame";
 import { clockText, lowTimeMs, remaining, type Clock } from "./clock";
 import { Confirm } from "./Confirm";
 import { endText, engineToMove, movesOf, outcomeOf, takeBackTo, type Action, type Game, type Outcome } from "./game";
@@ -130,11 +131,11 @@ export function GameView({ game, syncKey, settings, active, dispatch, onAnalyse,
           </button>
         </div>
         {end ? (
-          <div className="play-actions play-buttons">
+          <AfterGame className="play-actions play-buttons">
             <button type="button" className="primary with-icon" onClick={onRematch}><Icon name="again" />Rematch, colours swapped</button>
             <button type="button" className="with-icon" disabled={!onAnalyse} onClick={onAnalyse}><Icon name="analysis" />Analyse</button>
             <button type="button" className="with-icon" onClick={() => dispatch({ type: "close" })}><Icon name="plus" />New game</button>
-          </div>
+          </AfterGame>
         ) : (
           <Confirm className="play-actions">
             {(ask) => (

@@ -188,7 +188,7 @@ type GameSummary struct {
 	PresetID    string `json:"presetId"`  // the opponent; "" when imported
 	MoveCount   int    `json:"moveCount"` // plies
 	Reviewed    bool   `json:"reviewed"`
-	// Of a reviewed game, 0..100.
+	// Of a reviewed game, 0..100; -1 for a side that has not moved.
 	WhiteAccuracy float64 `json:"whiteAccuracy"`
 	BlackAccuracy float64 `json:"blackAccuracy"`
 }

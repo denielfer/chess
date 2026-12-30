@@ -6,6 +6,7 @@ import { Icon, type IconName } from "../shared/Icon";
 import { plainKey } from "../shared/keys";
 import { pieceImage } from "../shared/pieces";
 import { moveSounds, play, playStep, stepSounds, type SoundPrefs } from "../shared/sound";
+import { useLateClicks } from "../shared/useLateClicks";
 import { Filters } from "./Filters";
 import { parseChoice, type Choice } from "./filter";
 import { asGame, expectedMove, judged, type Action, type PuzzleState } from "./puzzle";
@@ -164,9 +165,12 @@ function Actions({ state, dispatch, stuck, onNext, onAnalyse }: Part & { stuck: 
     if (done && row.current!.contains(document.activeElement)) next.current!.focus();
   }, [done]);
 
+  /** The solution plays itself to its end, and there "Hint" and "Show solution" become something else. */
+  const lateClick = useLateClicks(done);
+
   // aria-disabled instead of disabled: a disabled button would drop the keyboard focus.
   return (
-    <div className="pz-actions" ref={row}>
+    <div className="pz-actions" ref={row} onClickCapture={(e) => { if (done && !next.current!.contains(e.target as Node)) lateClick(e); }}>
       {done ? (
         <button title="Look at this puzzle with the engine" onClick={onAnalyse}>Analyse</button>
       ) : (

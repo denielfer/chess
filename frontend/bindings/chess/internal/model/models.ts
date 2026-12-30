@@ -120,7 +120,7 @@ export interface GameSummary {
     "reviewed": boolean;
 
     /**
-     * Of a reviewed game, 0..100.
+     * Of a reviewed game, 0..100; -1 for a side that has not moved.
      */
     "whiteAccuracy": number;
     "blackAccuracy": number;

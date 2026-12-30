@@ -34,11 +34,12 @@ export const opponentOf = (g: Pick<GameSummary, "playerColor" | "white" | "black
 export const opponentsOf = (games: GameSummary[]): string[] =>
   [...new Set(games.map(opponentOf))].filter(Boolean).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
-/** The player's accuracy or, in an imported game, White's and Black's. Empty before a review. */
-export function accuraciesOf(g: GameSummary): number[] {
+/** The player's accuracy or, in an imported game, White's and Black's; null for a side that has not moved. Empty before a review. */
+export function accuraciesOf(g: GameSummary): (number | null)[] {
   if (!g.reviewed) return [];
-  if (g.playerColor === "white") return [g.whiteAccuracy];
-  return g.playerColor === "black" ? [g.blackAccuracy] : [g.whiteAccuracy, g.blackAccuracy];
+  const [white, black] = [g.whiteAccuracy, g.blackAccuracy].map((a) => (a < 0 ? null : a));
+  if (g.playerColor === "white") return [white];
+  return g.playerColor === "black" ? [black] : [white, black];
 }
 
 const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -59,10 +60,10 @@ export function filterGames(games: GameSummary[], { text, opponent, result }: Fi
 /** What a click on a heading asks for: another column starts from the top, the same one turns round. */
 export const nextSort = (now: Sort, key: SortKey): Sort => ({ key, down: now.key === key ? !now.down : true });
 
-/** Expects the newest game first, and keeps that order between equals. Games without a review come last in both directions. */
+/** Expects the newest game first, and keeps that order between equals. Games without an accuracy come last in both directions. */
 export function sortGames(games: GameSummary[], { key, down }: Sort): GameSummary[] {
   if (key === "date") return down ? games : [...games].reverse();
-  const value = (g: GameSummary) => (key === "moves" ? g.moveCount : accuraciesOf(g)[0]);
+  const value = (g: GameSummary) => (key === "moves" ? g.moveCount : accuraciesOf(g).find((a): a is number => a !== null));
   return [...games].sort((a, b) => {
     const [x, y] = [value(a), value(b)];
     if (x === undefined || y === undefined) return Number(x === undefined) - Number(y === undefined);

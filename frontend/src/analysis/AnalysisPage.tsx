@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorText, library, type Game, type GameReview, type Settings } from "../api";
 import { Board, type Mark } from "../shared/Board";
-import { other, toPgn, type Color } from "../shared/chess";
+import { other, toPgn, turnOf, type Color } from "../shared/chess";
 import { EvalBar } from "../shared/EvalBar";
 import { Icon } from "../shared/Icon";
 import { inField, plainKey } from "../shared/keys";
@@ -16,7 +16,7 @@ import { ClassTip } from "./ClassTip";
 import { LIMITS, readEngine, saveEngine } from "./engineOptions";
 import { EnginePanel } from "./EnginePanel";
 import { storyOf } from "./explain";
-import { fits } from "./graph";
+import { accuracyOf, fits } from "./graph";
 import { ImportForm } from "./ImportForm";
 import { readImport } from "./importText";
 import { MoveList } from "./MoveList";
@@ -327,6 +327,7 @@ export function AnalysisPage({ settings, active, target }: AnalysisPageProps) {
       result: intact ? doc.result : outcome(tree, main[main.length - 1])?.result ?? "*",
     });
 
+  const importDraft = useRef("");
   const importGame = (text: string) => {
     const g = readImport(text);
     const t = treeFrom(g.startFen, g.moves);
@@ -340,18 +341,19 @@ export function AnalysisPage({ settings, active, target }: AnalysisPageProps) {
     setNotice(empty ? notice : { text: "Board reset.", undo: () => latest.current.open(doc, orientation) });
   };
 
-  const name = (c: Color) => (
-    <div className="an-name">
-      <i className={"an-side-dot " + c} />
-      <span title={doc[c]}>{doc[c]}</span>
-      {review && (
-        <span className="muted num an-share">accuracy {Math.round(c === "white" ? review.data.whiteAccuracy : review.data.blackAccuracy)}%</span>
-      )}
-      {c === orientation && intact && doc.result !== "*" && (
-        <span className="muted an-result">{doc.result.replace(/1\/2/g, "\u00bd")}{doc.reason && ", " + doc.reason}</span>
-      )}
-    </div>
-  );
+  const name = (c: Color) => {
+    const accuracy = review && accuracyOf(review.data, turnOf(tree.nodes[review.ids[0]].fen), c);
+    return (
+      <div className="an-name">
+        <i className={"an-side-dot " + c} />
+        <span title={doc[c]}>{doc[c]}</span>
+        {accuracy !== null && <span className="muted num an-share">accuracy {accuracy}%</span>}
+        {c === orientation && intact && doc.result !== "*" && (
+          <span className="muted an-result">{doc.result.replace(/1\/2/g, "\u00bd")}{doc.reason && ", " + doc.reason}</span>
+        )}
+      </div>
+    );
+  };
   const line = lineFrom(tree, current);
   const nav = (label: string, icon: "first" | "previous" | "next" | "last" | "undo" | "flip", off: boolean, onClick: () => void) => (
     <button aria-label={label} title={label} disabled={off} onClick={onClick}><Icon name={icon} /></button>
@@ -397,7 +399,7 @@ export function AnalysisPage({ settings, active, target }: AnalysisPageProps) {
             </div>
             <div className="an-tools">
               <Popover icon="bring" label="Import" name="Import a game or a position" className="an-small">
-                {(close) => <ImportForm onImport={(text) => { importGame(text); close(); }} onCancel={close} />}
+                {(close) => <ImportForm draft={importDraft} onImport={(text) => { importGame(text); close(); }} onCancel={close} />}
               </Popover>
               {tool("copy", "Copy PGN", "Copy the main line as PGN", () => copy("PGN", pgn), "PGN")}
               {tool("copy", "Copy FEN", "Copy this position as FEN", () => copy("FEN", () => node.fen), "FEN")}

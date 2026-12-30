@@ -1,9 +1,10 @@
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type MutableRefObject } from "react";
 import { flushSync } from "react-dom";
 import { errorText, library, type Game, type GameSummary } from "../api";
 import { readPgn } from "../analysis/importText";
 import type { Color } from "../shared/chess";
 import { Icon } from "../shared/Icon";
+import { useDraft } from "../shared/useDraft";
 import { useWholeClicks } from "../shared/useWholeClicks";
 import "./games.css";
 import {
@@ -101,9 +102,11 @@ export function GamesPage({ active, onOpen }: GamesPageProps) {
       setConfirming((c) => (c === id ? "" : c)); // another row may be asking by now
     }
   }), [run]);
+  const importDraft = useRef("");
   const importPgn = async (pgn: string) => {
     const saved = await library.SaveGame(importedGame(readPgn(pgn), pgn, new Date()));
     setImported(saved);
+    importDraft.current = ""; // now, not after the list: the form may be open again by then
     setImporting(false);
     await load();
   };
@@ -137,7 +140,7 @@ export function GamesPage({ active, onOpen }: GamesPageProps) {
         </button>
       </div>
 
-      {importing && <ImportForm onImport={importPgn} onCancel={() => setImporting(false)} />}
+      {importing && <ImportForm draft={importDraft} onImport={importPgn} onCancel={() => setImporting(false)} />}
       <div role="status" className="row gm-notice">
         {imported && (
           <>
@@ -291,7 +294,8 @@ const Row = memo(function Row({ game: g, asking, onOpen, onAsk, onDelete }: RowP
       <td className="gm-reason"><span>{g.reason}</span></td>
       <td className="gm-right num">{fullMoves(g.moveCount)}</td>
       <td className="gm-right num" title={accuracies.length > 1 ? "White and Black" : undefined}>
-        {accuracies.length ? accuracies.map((a) => Math.round(a) + "%").join(" / ") : <span className="muted" title="Not reviewed yet">–</span>}
+        {accuracies.some((a) => a !== null) ? accuracies.map((a) => (a === null ? "–" : Math.round(a) + "%")).join(" / ")
+          : <span className="muted" title={g.reviewed ? "No move yet" : "Not reviewed yet"}>–</span>}
       </td>
       <td className="gm-right num">
         {/* The time of an imported game is not known. */}
@@ -304,8 +308,15 @@ const Row = memo(function Row({ game: g, asking, onOpen, onAsk, onDelete }: RowP
   );
 });
 
-function ImportForm({ onImport, onCancel }: { onImport: (pgn: string) => Promise<void>; onCancel: () => void }) {
-  const [text, setText] = useState("");
+interface ImportProps {
+  /** What was typed and not imported yet. */
+  draft: MutableRefObject<string>;
+  onImport: (pgn: string) => Promise<void>;
+  onCancel: () => void;
+}
+
+function ImportForm({ draft, onImport, onCancel }: ImportProps) {
+  const { area, text, change } = useDraft(draft);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   return (
@@ -326,18 +337,19 @@ function ImportForm({ onImport, onCancel }: { onImport: (pgn: string) => Promise
     >
       <label htmlFor="gm-import-text">Paste one game in PGN</label>
       <textarea
+        ref={area}
         id="gm-import-text"
         rows={6}
         autoFocus
         spellCheck={false}
         value={text}
         aria-invalid={!!error}
-        onChange={(e) => { setText(e.target.value); setError(""); }}
+        onChange={(e) => { change(e.target.value); setError(""); }}
       />
       {error && <p className="gm-error" role="alert">{error}</p>}
       <div className="row">
         <button type="submit" className="primary" disabled={busy}>Import game</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <button type="button" onClick={() => { change(""); onCancel(); }}>Cancel</button>
       </div>
     </form>
   );

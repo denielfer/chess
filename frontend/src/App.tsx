@@ -9,7 +9,7 @@ import { SettingsPage } from "./settings/SettingsPage";
 import { createStore, type Save, type SettingsStore } from "./settings/store";
 import { Guard } from "./shared/Guard";
 import { Icon } from "./shared/Icon";
-import { inField } from "./shared/keys";
+import { inField, pressOnce } from "./shared/keys";
 import { Shortcuts } from "./shared/Shortcuts";
 import { useWholeClicks } from "./shared/useWholeClicks";
 
@@ -108,7 +108,7 @@ export default function App() {
           The chess engine is not available: {status.error}
         </p>
       )}
-      <main onClickCapture={wholeClick} onPointerDown={() => { byMouse.current = true; }} onKeyDown={() => { byMouse.current = false; }} onChange={letListGo}>
+      <main onClickCapture={wholeClick} onPointerDown={() => { byMouse.current = true; }} onKeyDown={(e) => { byMouse.current = false; pressOnce(e); }} onChange={letListGo}>
         {view("play", <PlayPage settings={settings} active={page === "play"} onAnalyse={analyse} onSettings={store.change} onLive={setLive} />)}
         {view("analysis", <AnalysisPage settings={settings} active={page === "analysis"} target={target} />)}
         {view("puzzles", <PuzzlesPage settings={settings} active={page === "puzzles"} onAnalyse={analyse} />)}

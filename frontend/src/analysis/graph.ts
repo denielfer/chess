@@ -58,6 +58,12 @@ export function nextBad(moves: Pick<MoveReview, "ply" | "class">[], at: number, 
   return (step > 0 ? bad.find((i) => i > at) : bad.reverse().find((i) => i < at)) ?? null;
 }
 
+/** A side's accuracy in whole percent; null for a side that has not moved, which has none. */
+export function accuracyOf(r: GameReview, first: Color, side: Color): number | null {
+  const moved = (r.moves?.length ?? 0) > (side === first ? 0 : 1);
+  return moved ? Math.round(side === "white" ? r.whiteAccuracy : r.blackAccuracy) : null;
+}
+
 /** True when the review covers exactly this many moves. */
 export const fits = (r: GameReview | null | undefined, moveCount: number): r is GameReview =>
   !!r && moveCount > 0 && r.moves?.length === moveCount && r.positions?.length === moveCount + 1;

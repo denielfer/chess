@@ -53,18 +53,27 @@
 .sy-side button[aria-disabled="true"] { opacity: .45; cursor: default; border-color: var(--line); }
 .sy-head { display: flex; align-items: center; gap: 12px; }
 
-/* The list of moves takes the room that is left, so the buttons under it never move. */
 .sy-lesson { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .sy-text { display: grid; align-content: start; gap: 8px; min-height: 5.8em; }
 .sy-text p { margin: 0; }
 .sy-text strong { color: var(--accent); font-weight: 600; }
-.sy-told > * { grid-area: 1 / 1; display: grid; align-content: start; gap: 8px; }
-.sy-told > [aria-hidden] { visibility: hidden; }
-/* At the end the practice has more to say than the lesson. In a low window it scrolls in the same room, so nothing under it moves. */
-@media (max-height: 800px) {
-  .sy-told { position: relative; }
-  .sy-told > [role="status"] { position: absolute; inset: 0; overflow-y: auto; }
-}
+
+/* Room.tsx: how high it is does not depend on what is shown in it. A long text leaves one row of moves at
+   least, and scrolls when that is not enough. */
+.sy-room { position: relative; flex: 1 1 auto; grid-template-rows: auto minmax(90px, 1fr); }
+.sy-shown { position: absolute; inset: 0; grid-template-rows: auto minmax(30px, 1fr); }
+.sy-room, .sy-shown { display: grid; gap: inherit; }
+/* Both ends of the rows: out of the flow, a row without an end reaches down to the end of the room. */
+.sy-shown > .sy-moves { grid-row: 2 / 3; }
+.sy-kept, .sy-shown > [role="status"] { grid-area: 1 / 1 / 2 / 2; }
+.sy-kept { visibility: hidden; }
+/* The margin is for the ring of a focused button, which a box that scrolls would cut off. */
+.sy-shown > [role="status"] { min-height: 0; margin: 0 -4px -4px; padding: 0 4px 4px; overflow-y: auto; }
+/* The list fills what is left and asks for nothing. */
+.sy-shown > .sy-moves { position: absolute; inset: 0; min-height: 0; }
+/* In the lesson no text is longer, and the moves stand in the room itself. */
+.sy-room:has(.sy-wrap) > .sy-shown { display: contents; }
+.sy-room:has(.sy-wrap) > .sy-shown > [role="status"] { position: absolute; inset: 0; }
 
 /* One row for each move number. A long game scrolls inside. */
 .sy-moves { flex: 1 1 90px; min-height: 90px; display: grid; grid-template-columns: 3em 1fr 1fr; grid-auto-rows: 30px; align-items: center; gap: 0 4px; margin: 0; padding: 0; list-style: none; overflow-y: auto; scrollbar-gutter: stable; }
@@ -75,10 +84,12 @@
 .sy-moves button { background: none; }
 .sy-moves button:focus-visible { outline-offset: -2px; }
 .sy-moves button[aria-current] { background: var(--raised); border-color: var(--accent); }
-/* A line that is known from the start: its rows close up so that all of them are seen. */
+/* A line that is known from the start: its rows close up so that all of them are seen. In a low window the
+   moves stand one after the other, and the room grows with them. */
 .sy-wrap { grid-auto-rows: minmax(24px, 30px); }
 @media (max-height: 920px) {
-  .sy-wrap { display: flex; flex-wrap: wrap; align-content: start; flex-basis: auto; gap: 2px 0; scrollbar-gutter: auto; }
+  .sy-shown > .sy-wrap { position: static; }
+  .sy-wrap { display: flex; flex-wrap: wrap; align-content: start; gap: 2px 0; scrollbar-gutter: auto; }
   .sy-wrap li { display: flex; align-items: center; }
   .sy-wrap .sy-black { margin-right: 10px; }
 }
@@ -144,8 +155,8 @@
   .sy-side { gap: 8px; }
   .sy-side > .panel { padding: 12px; }
   .sy-lesson { gap: 8px; }
-  .sy-told { max-height: 13em; overflow: hidden; }
-  .sy-wrap { flex-basis: 90px; }
+  .sy-kept { max-height: 13em; overflow: clip; }
+  .sy-shown > .sy-wrap { position: absolute; }
   .sy-actions { gap: 6px; }
   .sy-actions button { padding-block: 5px; }
 }

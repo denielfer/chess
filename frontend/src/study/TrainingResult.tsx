@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { AfterGame } from "../play/AfterGame";
 import { lineToSan } from "../shared/chess";
 import { Icon } from "../shared/Icon";
 import { DEEP } from "./liveCheck";
@@ -9,6 +10,8 @@ const points = (n: number) => `${n} ${n === 1 ? "point" : "points"}`;
 
 interface Props {
   report: Report;
+  /** Changes when the deeper look moves what is in the report. */
+  place: string;
   counts: boolean;
   takenBack: number;
   hints: number;
@@ -25,11 +28,11 @@ interface Props {
 }
 
 /** How the game went and the moves that turned it. */
-export function TrainingResult({ report: r, counts, takenBack, hints, deep, failure, fens, shown, onLook, onPlay, children }: Props) {
+export function TrainingResult({ report: r, place, counts, takenBack, hints, deep, failure, fens, shown, onLook, onPlay, children }: Props) {
   const total = fens.length - 1;
   const san = (t: TurningPoint, uci: string) => lineToSan(fens[t.ply], [uci])[0];
   return (
-    <div className="sy-result">
+    <AfterGame className="sy-result" place={place}>
       <div className="sy-text" role="status">
         <p><strong className={r.passed ? "sy-good" : undefined}>{r.title}.</strong> {r.detail}</p>
         <p className="num">Your winning chances: {Math.round(r.before)}% at the start, {Math.round(r.after)}% at the end.</p>
@@ -64,6 +67,6 @@ export function TrainingResult({ report: r, counts, takenBack, hints, deep, fail
           </ul>
         </>
       ) : <p>None of your moves gave away much.</p>}
-    </div>
+    </AfterGame>
   );
 }

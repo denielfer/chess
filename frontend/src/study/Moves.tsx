@@ -19,12 +19,16 @@ interface Props {
 export function Moves({ startFen, sans, view, onGo, kinds, wrap }: Props) {
   const box = useRef<HTMLOListElement>(null);
 
-  // A long game scrolls inside the list, never the page.
+  // A long game scrolls inside the list, never the page. The text over it may take some of its height.
   useEffect(() => {
-    const list = box.current;
-    if (!list || list.scrollHeight <= list.clientHeight) return;
-    const item = list.querySelector<HTMLElement>("[aria-current]");
-    list.scrollTop = item ? item.offsetTop - list.offsetTop - (list.clientHeight - item.offsetHeight) / 2 : 0;
+    const list = box.current!;
+    const sized = new ResizeObserver(() => {
+      if (list.scrollHeight <= list.clientHeight) return;
+      const item = list.querySelector("[aria-current]")?.getBoundingClientRect(), all = list.getBoundingClientRect();
+      list.scrollTop = item ? list.scrollTop + item.top - all.top - (all.height - item.height) / 2 : 0;
+    });
+    sized.observe(list); // which calls it the first time
+    return () => sized.disconnect();
   }, [view, sans.length]);
 
   return (

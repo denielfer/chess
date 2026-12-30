@@ -46,10 +46,7 @@ func (s *Service) gamePath(id string) string { return filepath.Join(s.gamesDir()
 
 func newEntry(g model.Game) gameEntry {
 	at, _ := time.Parse(time.RFC3339, g.PlayedAt)
-	review := g.Review
-	if review == nil {
-		review = &model.GameReview{}
-	}
+	white, black := accuracies(g)
 	return gameEntry{at: at, summary: model.GameSummary{
 		ID:          g.ID,
 		White:       g.White,
@@ -62,9 +59,28 @@ func newEntry(g model.Game) gameEntry {
 		MoveCount:   len(g.Moves),
 		Reviewed:    g.Review != nil,
 
-		WhiteAccuracy: review.WhiteAccuracy,
-		BlackAccuracy: review.BlackAccuracy,
+		WhiteAccuracy: white,
+		BlackAccuracy: black,
 	}}
+}
+
+// accuracies are those of the review, with -1 for a side that has not moved.
+func accuracies(g model.Game) (white, black float64) {
+	if g.Review == nil {
+		return 0, 0
+	}
+	white, black = g.Review.WhiteAccuracy, g.Review.BlackAccuracy
+	first, second := &white, &black
+	if f := strings.Fields(g.StartFEN); len(f) > 1 && f[1] == "b" {
+		first, second = second, first
+	}
+	if len(g.Moves) == 0 {
+		*first = -1
+	}
+	if len(g.Moves) < 2 {
+		*second = -1
+	}
+	return white, black
 }
 
 func validResult(r string) bool {

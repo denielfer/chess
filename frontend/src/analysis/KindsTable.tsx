@@ -4,7 +4,7 @@ import type { BindTip } from "../shared/Tip";
 import { CLASSES } from "./classes";
 import { classIcon } from "./classIcons";
 import { ClassTip } from "./ClassTip";
-import { countClasses, nextOf } from "./graph";
+import { accuracyOf, countClasses, nextOf } from "./graph";
 
 const SIDES = ["white", "black"] as const;
 
@@ -30,6 +30,11 @@ export function KindsTable({ data, first, names, at, onGo, bindTip }: Props) {
     if (next === null) return <span className="muted">0</span>;
     return <button className="an-count" title="Go to the next one" onClick={() => onGo(next)}>{counts[c][kind]}</button>;
   };
+  const accuracy = (c: Color) => {
+    const share = data && accuracyOf(data, first, c);
+    if (share !== null) return share + "%";
+    return data && <span className="muted" title="No move yet">–</span>;
+  };
   return (
     <table className="an-kinds num">
       <thead>
@@ -45,7 +50,7 @@ export function KindsTable({ data, first, names, at, onGo, bindTip }: Props) {
       <tbody>
         <tr className="an-accuracy">
           <th scope="row"><span className="an-kind-name">Accuracy</span></th>
-          {SIDES.map((c) => <td key={c}>{data && Math.round(c === "white" ? data.whiteAccuracy : data.blackAccuracy) + "%"}</td>)}
+          {SIDES.map((c) => <td key={c}>{accuracy(c)}</td>)}
         </tr>
         {CLASSES.map((k) => (
           <tr key={k.id}>

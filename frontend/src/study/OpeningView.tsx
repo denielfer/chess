@@ -9,6 +9,7 @@ import { Head } from "./Head";
 import { linesOf, sideOf, sidesOf, type Line } from "./lines";
 import { Moves } from "./Moves";
 import { begin, finished, learned as isLearned, reduce, sideName, sisterLine, toMove, type Practice } from "./practice";
+import { Room } from "./Room";
 import type { OpeningText } from "./types";
 import { stepTo, useKeys } from "./useKeys";
 
@@ -78,7 +79,7 @@ export function OpeningView({ opening, firstLine, settings, active, learned, onL
     if (!plainKey(e)) return false;
     if (drill) {
       if (e.key.toLowerCase() !== "h") return false;
-      dispatch({ type: "hint" });
+      if (!e.repeat) dispatch({ type: "hint" });
       return true;
     }
     const to = stepTo(e.key, ply, total);
@@ -95,7 +96,7 @@ export function OpeningView({ opening, firstLine, settings, active, learned, onL
 
   const done = view === total;
 
-  // In a low window the text scrolls. What comes next is read from its start.
+  // A text too long for its room scrolls. What comes next is read from its start.
   const told = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { told.current!.scrollTop = 0; }, [line, ply, drill]);
 
@@ -122,13 +123,12 @@ export function OpeningView({ opening, firstLine, settings, active, learned, onL
 
         <section className="panel sy-lesson" aria-label="Lesson">
           <h3>{line.name}</h3>
-          <div className="sy-text sy-told">
-            <div role="status" ref={told}>{drill ? <DrillText state={drill} lines={lines} /> : <Told line={line} ply={ply} />}</div>
-            {/* Unseen. The end of a line has the most to say, and its room is kept from the start. */}
-            <div aria-hidden="true"><Told line={line} ply={total} /></div>
-          </div>
-          {drill ? <Moves startFen={START_FEN} sans={sans.slice(0, view)} view={view} />
-            : <Moves wrap startFen={START_FEN} sans={sans} view={ply} onGo={go} />}
+          {/* The end of a line has the most to say. */}
+          <Room most={<Told line={line} ply={total} />}>
+            <div className="sy-text" role="status" ref={told}>{drill ? <DrillText state={drill} lines={lines} /> : <Told line={line} ply={ply} />}</div>
+            {drill ? <Moves startFen={START_FEN} sans={sans.slice(0, view)} view={view} />
+              : <Moves wrap startFen={START_FEN} sans={sans} view={ply} onGo={go} />}
+          </Room>
           {/* The same four places in the lesson and in the practice. The keys keep the focus on the way between the two. */}
           <div className="sy-actions">
             {drill ? (

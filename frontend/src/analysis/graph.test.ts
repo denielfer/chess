@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areaPath, countClasses, fits, graphPoints, indexAt, linePath, nextBad, nextOf, speedText } from "./graph";
+import { accuracyOf, areaPath, countClasses, fits, graphPoints, indexAt, linePath, nextBad, nextOf, speedText } from "./graph";
 
 const at = (cp: number, mate = 0) => ({ score: { cp, mate } });
 const mv = (ply: number, cls: string) => ({ ply, class: cls });
@@ -54,6 +54,14 @@ describe("review numbers", () => {
     expect(fits(r, 2)).toBe(false);
     expect(fits(null, 0)).toBe(false);
     expect(fits({ ...r, moves: null }, 1)).toBe(false);
+  });
+  it("has no accuracy for a side that has not moved", () => {
+    const move = { ply: 0, move: "e2e4", class: "best", winLoss: 0, accuracy: 100 };
+    const r = { positions: [], moves: [move], whiteAccuracy: 87.6, blackAccuracy: 100, opening: "" };
+    expect([accuracyOf(r, "white", "white"), accuracyOf(r, "white", "black")]).toEqual([88, null]);
+    expect([accuracyOf(r, "black", "white"), accuracyOf(r, "black", "black")]).toEqual([null, 100]);
+    expect(accuracyOf({ ...r, moves: [move, { ...move, ply: 1 }] }, "white", "black")).toBe(100);
+    expect(accuracyOf({ ...r, moves: null }, "white", "white")).toBeNull();
   });
   it("writes the speed", () => {
     expect([11_234_000, 850_400, 12].map(speedText)).toEqual(["11.2 Mn/s", "850 kn/s", "12 n/s"]);

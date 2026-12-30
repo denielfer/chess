@@ -52,6 +52,16 @@ describe("game list", () => {
     expect(accuraciesOf(g({}))).toEqual([]);
     expect(accuraciesOf(g({ reviewed: true }))).toEqual([0]);
   });
+  it("has no accuracy for a side that has not moved", () => {
+    const oneMove = { reviewed: true, moveCount: 1, whiteAccuracy: 91, blackAccuracy: -1 };
+    expect(accuraciesOf(g({ ...oneMove, playerColor: "" }))).toEqual([91, null]);
+    expect(accuraciesOf(g({ ...oneMove, playerColor: "black" }))).toEqual([null]);
+    const list = [g({ ...oneMove, id: "a", playerColor: "black" }), g({ id: "b", reviewed: true, whiteAccuracy: 3 })];
+    for (const down of [true, false]) expect(ids(sortGames(list, { key: "accuracy", down }))).toBe("ba");
+    // Of an imported game that Black began, there is only Black's.
+    const blackOnly = g({ id: "c", playerColor: "", reviewed: true, moveCount: 1, whiteAccuracy: -1, blackAccuracy: 50 });
+    expect(ids(sortGames([g({ id: "d" }), ...list, blackOnly], { key: "accuracy", down: true }))).toBe("cbda");
+  });
   it("sorts, with equal games newest first and those without a review last", () => {
     const list = [
       g({ id: "a", moveCount: 30, reviewed: true, whiteAccuracy: 80 }),
