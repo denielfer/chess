@@ -59,11 +59,17 @@ func (s *Service) runReview(ctx context.Context, r *reviewRun, pos position, dep
 			return
 		}
 		evals[i], seconds[i] = e, second
-		s.report(r, func(*model.ReviewProgress) { r.done++ })
+		if i > 0 { // the last one counts once the sacrifices are checked too
+			s.report(r, func(*model.ReviewProgress) { r.done++ })
+		}
 	}
 	var known []facts
 	opening := ""
 	if boards, moves := boardsOf(pos); boards != nil {
+		// The rules end the game at the third repetition; the engine would play on.
+		if repeated(boards) {
+			evals[len(evals)-1].Score = model.Score{}
+		}
 		known, opening = gather(boards, moves, seconds)
 		if err := s.sacrifices(ctx, pos, boards, moves, evals, known); err != nil {
 			if ctx.Err() == nil {
@@ -72,6 +78,7 @@ func (s *Service) runReview(ctx context.Context, r *reviewRun, pos position, dep
 			return
 		}
 	}
+	s.report(r, func(*model.ReviewProgress) { r.done++ })
 	review := buildReview(pos, evals, known)
 	review.Opening = opening
 	s.report(r, func(p *model.ReviewProgress) { p.Finished, p.Review = true, review })
@@ -108,7 +115,8 @@ func (e seenEval) enough(depth, moveTimeMs int) bool {
 
 // evaluate also returns the score of the second best move, or nil if there is none.
 func (s *Service) evaluate(ctx context.Context, pos position, depth, moveTimeMs int) (model.PositionEval, *model.Score, error) {
-	if len(pos.moves) > seenMoves {
+	// With many quiet moves behind it, a position is worth less than the same one before.
+	if len(pos.moves) > seenMoves || quietPlies(pos.fen) > 60 {
 		return s.search(ctx, pos, depth, moveTimeMs)
 	}
 	boards, _ := boardsOf(pos)
@@ -136,7 +144,17 @@ func (s *Service) evaluate(ctx context.Context, pos position, depth, moveTimeMs 
 	return e, second, nil
 }
 
+// search tries a second time, with a new engine: one crash must not cost a whole review.
 func (s *Service) search(ctx context.Context, pos position, depth, moveTimeMs int) (model.PositionEval, *model.Score, error) {
+	e, second, err := s.searchOnce(ctx, pos, depth, moveTimeMs)
+	if err != nil && ctx.Err() == nil {
+		s.log.Warn("review: position failed, trying again", "error", err)
+		e, second, err = s.searchOnce(ctx, pos, depth, moveTimeMs)
+	}
+	return e, second, err
+}
+
+func (s *Service) searchOnce(ctx context.Context, pos position, depth, moveTimeMs int) (model.PositionEval, *model.Score, error) {
 	threads, hash := s.resources()
 	c := newCollector(2)
 	best, err := s.review.run(ctx, search{

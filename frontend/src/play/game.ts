@@ -1,12 +1,15 @@
 // Rules of a game against the engine, as a pure reducer. Timestamps come in with the actions.
 import type { Game as GameRecord, MoveRequest, Preset, Score, TimeControl } from "../api";
+import { colorOf, coords, placement } from "../shared/boardModel";
 import { fenProblem, isLegal, other, replay, START_FEN, toPgn, turnOf, type Color, type EndReason, type Replay } from "../shared/chess";
 import type { SoundName } from "../shared/synth";
 import { flagged, newClock, press, remaining, run, stop, type Clock, type Left } from "./clock";
 
 export type Result = "1-0" | "0-1" | "1/2-1/2";
-export type Reason = EndReason | "resignation" | "time" | "time against a bare king" | "agreement";
+export type Reason = EndReason | "resignation" | "time" | "time against insufficient material" | "agreement";
 export interface End { result: Result; reason: Reason }
+/** A result as one of the two sides sees it. */
+export type Outcome = "won" | "drawn" | "lost";
 
 export interface Config {
   preset: Preset;
@@ -133,7 +136,7 @@ export function reducer(s: PlayState, a: Action): PlayState {
       return next(finish(g, { result: winFor(engineColor(g)), reason: "resignation" }, a.now));
     case "offerDraw":
       if (acceptsDraw(g)) return next(finish(g, { result: "1/2-1/2", reason: "agreement" }, a.now));
-      return { ...s, game: { ...g, notice: `${g.config.preset.name} declines the draw.` } };
+      return { ...s, game: { ...g, notice: "Your draw offer was declined." } };
     case "takeBack": {
       const n = takeBackTo(g);
       if (n < 0) return s;
@@ -153,6 +156,13 @@ export function reducer(s: PlayState, a: Action): PlayState {
 
 const liveFen = (g: Game) => g.pos.fens[g.pos.fens.length - 1];
 const winFor = (c: Color): Result => (c === "white" ? "1-0" : "0-1");
+
+/** null without a result ("*") or without a side (""), as in imported games. */
+export function outcomeOf(result: string, side: string): Outcome | null {
+  if (side !== "white" && side !== "black") return null;
+  if (result === "1/2-1/2") return "drawn";
+  return result === winFor(side) ? "won" : result === winFor(other(side)) ? "lost" : null;
+}
 
 function play(g: Game, uci: string, score: Score | null, now: number): Game {
   const mover = g.pos.turn;
@@ -181,13 +191,23 @@ const fail = (g: Game, message: string, now: number): Game => ({
 });
 
 function timeOut(g: Game, loser: Color): End {
-  return hasBareKing(liveFen(g), other(loser))
-    ? { result: "1/2-1/2", reason: "time against a bare king" }
+  return cannotMate(liveFen(g), other(loser))
+    ? { result: "1/2-1/2", reason: "time against insufficient material" }
     : { result: winFor(other(loser)), reason: "time" };
 }
 
-export function hasBareKing(fen: string, color: Color): boolean {
-  return !(color === "white" ? /[PNBRQ]/ : /[pnbrq]/).test(fen.split(" ")[0]);
+/**
+ * True when no series of legal moves lets this side give mate: it has a bare king, a knight against
+ * queens only, or bishops of one colour against a side without a pawn, a knight or a bishop of the other.
+ */
+export function cannotMate(fen: string, color: Color): boolean {
+  const all = [...placement(fen)].filter(([, code]) => code[1] !== "k");
+  const mine = all.filter(([, code]) => colorOf(code) === color);
+  const theirs = all.filter(([, code]) => colorOf(code) !== color);
+  if (!mine.length) return true;
+  if (mine.length === 1 && mine[0][1][1] === "n") return theirs.every(([, code]) => code[1] === "q");
+  const shades = new Set(all.filter(([, code]) => code[1] === "b").map(([square]) => (coords(square)[0] + coords(square)[1]) % 2));
+  return mine.every(([, code]) => code[1] === "b") && !theirs.some(([, code]) => "pn".includes(code[1])) && shades.size === 1;
 }
 
 /** The engine agrees to a draw after ply 40 when it last saw a level game. */
@@ -249,26 +269,23 @@ export function cleanStart(fen: string): string {
   return full === START_FEN ? "" : full;
 }
 
-const WIN_OR_LOSS: Partial<Record<Reason, string>> = {
-  checkmate: "by checkmate",
-  time: "on time",
-};
-const DRAW: Partial<Record<Reason, string>> = {
-  stalemate: "by stalemate",
-  agreement: "by agreement",
-  "insufficient material": "because neither side can checkmate",
-  "threefold repetition": "because the position came up three times",
-  "fifty-move rule": "after fifty moves without a capture or pawn move",
-  "time against a bare king": "because time ran out, but a lone king cannot win",
+/** Each has to fit in one line under the title. */
+const HOW: Record<Exclude<Reason, "time" | "resignation">, string> = {
+  checkmate: "By checkmate.",
+  stalemate: "By stalemate.",
+  agreement: "By agreement.",
+  "insufficient material": "Neither side can checkmate.",
+  "threefold repetition": "The position came up three times.",
+  "fifty-move rule": "No capture or pawn move in fifty moves.",
+  "time against insufficient material": "Time ran out, but no mate was possible.",
 };
 
 export function endText(end: End, playerColor: Color, opponent: string): { title: string; detail: string } {
-  if (end.result === "1/2-1/2") return { title: "Draw", detail: `Drawn ${DRAW[end.reason] ?? ""}.` };
   const won = end.result === winFor(playerColor);
-  if (end.reason === "resignation") {
-    return { title: won ? "You won" : "You lost", detail: won ? `${opponent} resigned.` : "You resigned." };
-  }
-  return { title: won ? "You won" : "You lost", detail: `${won ? "You" : opponent} won ${WIN_OR_LOSS[end.reason]}.` };
+  const title = end.result === "1/2-1/2" ? "Draw" : won ? "You won" : "You lost";
+  if (end.reason === "time") return { title, detail: won ? `Time ran out for ${opponent}.` : "You ran out of time." };
+  if (end.reason === "resignation") return { title, detail: won ? `${opponent} resigned.` : "You resigned." };
+  return { title, detail: HOW[end.reason] };
 }
 
 /** The tune at the end of a game, as the player hears it. */

@@ -36,6 +36,14 @@ export function CancelReview(): $CancellablePromise<void> {
 }
 
 /**
+ * Opening names the opening that the first of these moves lead to, "" when it is not a known
+ * one. It does not need the engine.
+ */
+export function Opening(startFEN: string, moves: string[] | null): $CancellablePromise<string> {
+    return $Call.ByID(3150858943, startFEN, moves);
+}
+
+/**
  * StartAnalysis returns at once; results and engine errors arrive as events.
  */
 export function StartAnalysis(req: model$0.AnalysisRequest): $CancellablePromise<void> {

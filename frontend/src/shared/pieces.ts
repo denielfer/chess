@@ -58,17 +58,19 @@ const INK = {
   b: { fill: "#343b3f", edge: "#0f1315", line: "#dfe3e0" },
 };
 
-/** The piece as a complete SVG document. */
-export function pieceSvg(code: PieceCode): string {
+/** The piece as SVG elements, on a 100 x 100 square. */
+export function pieceShapes(code: PieceCode): string {
   const ink = INK[code[0] as "w" | "b"];
   const { parts, lines = [], dots = [] } = DRAWINGS[code[1]];
   return (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">' +
     `<g fill="${ink.fill}" stroke="${ink.edge}" stroke-width="3.4" stroke-linejoin="round">${parts.map((d) => `<path d="${d}"/>`).join("")}</g>` +
     `<g fill="none" stroke="${ink.line}" stroke-width="2.8" stroke-linecap="round">${lines.map((d) => `<path d="${d}"/>`).join("")}</g>` +
-    `<g fill="${ink.line}">${dots.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join("")}</g></svg>`
+    `<g fill="${ink.line}">${dots.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join("")}</g>`
   );
 }
+
+/** The piece as a complete SVG document. */
+export const pieceSvg = (code: PieceCode): string => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${pieceShapes(code)}</svg>`;
 
 const images = new Map<PieceCode, string>();
 

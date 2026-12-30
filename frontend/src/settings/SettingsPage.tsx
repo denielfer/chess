@@ -1,60 +1,33 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { engine, errorText, library, type EngineStatus, type Settings } from "../api";
+import { engine, errorText, type EngineStatus, type Settings } from "../api";
 import { maxThreads, memoryLabel, memoryOptions } from "./options";
-import { createSaver } from "./saver";
 import { SoundGroup } from "./SoundGroup";
+import type { Save, SettingsStore } from "./store";
+import { ThemePicker } from "./ThemePicker";
 import "./settings.css";
 
-export interface SettingsPageProps { settings: Settings; onChange: (s: Settings) => void; onStatus?: (s: EngineStatus) => void }
+export interface SettingsPageProps { settings: Settings; store: SettingsStore; save: Save; onStatus?: (s: EngineStatus) => void }
 
-const THEMES = [["brown", "Brown"], ["blue", "Blue"], ["green", "Green"]] as const;
 const TYPING_DELAY = 500;
 
-type Save = { state: "idle" | "saving" | "saved" } | { state: "failed"; error: string };
-
-export function SettingsPage({ settings, onChange, onStatus }: SettingsPageProps) {
-  const [draft, setDraft] = useState(settings);
-  const [save, setSave] = useState<Save>({ state: "idle" });
-  const newest = useRef(settings);
+export function SettingsPage({ settings, store, save, onStatus }: SettingsPageProps) {
+  const [draft, setDraft] = useState(store.newest);
   const nameField = useRef<HTMLInputElement>(null);
-  const report = useRef(onChange);
-  report.current = onChange;
 
-  const show = (s: Settings) => {
-    newest.current = s;
-    setDraft(s);
-  };
-
-  const [saver] = useState(() =>
-    createSaver<Settings>((v) => library.SaveSettings(v), {
-      onSaving: () => setSave({ state: "saving" }),
-      onSaved: (saved, latest) => {
-        report.current(saved);
-        if (!latest) return;
-        setSave({ state: "saved" });
-        // Do not change the name under the cursor; the field catches up when it is left.
-        const typing = document.activeElement === nameField.current;
-        show(typing ? { ...saved, playerName: newest.current.playerName } : saved);
-      },
-      onError: (e) => setSave({ state: "failed", error: errorText(e) }),
-    }),
-  );
-
-  // Another page can change a setting too: never save an old copy over it.
+  // Saved, or changed on another page. The name under the cursor stays as typed until the field is left.
   useEffect(() => {
-    if (saver.pending() || save.state === "failed" || settings === newest.current) return;
     const typing = document.activeElement === nameField.current;
-    show(typing ? { ...settings, playerName: newest.current.playerName } : settings);
-  }, [settings]);
+    setDraft((d) => (typing ? { ...store.newest(), playerName: d.playerName } : store.newest()));
+  }, [settings, save, store]);
 
   const change = (part: Partial<Settings>, delayMs = 0) => {
-    show({ ...newest.current, ...part });
-    saver.put(newest.current, delayMs);
+    store.change(part, delayMs);
+    setDraft((d) => ({ ...d, ...part }));
   };
 
   const leaveName = () => {
-    if (saver.pending()) void saver.flush();
-    else if (save.state !== "failed") show({ ...newest.current, playerName: settings.playerName });
+    if (store.pending()) void store.flush();
+    else setDraft(store.newest());
   };
 
   const check = (key: "sound" | "showCoordinates" | "showLegalMoves" | "premoves" | "autoQueen" | "showEvalBar", label: string, help?: string) => (
@@ -72,68 +45,63 @@ export function SettingsPage({ settings, onChange, onStatus }: SettingsPageProps
         </header>
         {save.state === "failed" && (
           <div className="panel st-error" role="alert">
-            <p>Your changes were not saved: {save.error}</p>
-            <button onClick={() => saver.put(newest.current)}>Save again</button>
+            <p>Your changes were not saved: {errorText(save.error)}</p>
+            <button onClick={store.again}>Save again</button>
           </div>
         )}
       </div>
 
-      <section className="panel st-group" aria-labelledby="st-you">
-        <h3 id="st-you">You</h3>
-        <label className="st-field">
-          <span>Your name</span>
-          <input
-            ref={nameField}
-            type="text"
-            maxLength={40}
-            autoComplete="off"
-            spellCheck={false}
-            value={draft.playerName}
-            onChange={(e) => change({ playerName: e.target.value }, TYPING_DELAY)}
-            onBlur={leaveName}
-          />
-        </label>
-      </section>
+      <div className="st-column">
+        <section className="panel st-group" aria-labelledby="st-you">
+          <h3 id="st-you">You</h3>
+          <label className="st-field">
+            <span>Your name</span>
+            <input
+              ref={nameField}
+              type="text"
+              maxLength={40}
+              autoComplete="off"
+              spellCheck={false}
+              value={draft.playerName}
+              onChange={(e) => change({ playerName: e.target.value }, TYPING_DELAY)}
+              onBlur={leaveName}
+            />
+          </label>
+        </section>
 
-      <SoundGroup prefs={draft} onChange={change} toggle={check("sound", "Play sounds")} />
+        <section className="panel st-group" aria-labelledby="st-board">
+          <h3 id="st-board">Board</h3>
+          <ThemePicker value={draft.boardTheme} onChange={(boardTheme) => change({ boardTheme })} />
+          {check("showCoordinates", "Show coordinates", "Letters and numbers along the edges of the board.")}
+          {check("showLegalMoves", "Show legal moves", "Marks where the piece you picked up can go.")}
+          {check("showEvalBar", "Show the evaluation bar while playing", "Full-strength Stockfish’s view of the position, updated on your turn.")}
+        </section>
 
-      <section className="panel st-group" aria-labelledby="st-board">
-        <h3 id="st-board">Board</h3>
-        <fieldset className="st-themes">
-          <legend>Colours</legend>
-          {THEMES.map(([id, label]) => (
-            <label key={id}>
-              <input type="radio" name="board-theme" value={id} checked={draft.boardTheme === id} onChange={() => change({ boardTheme: id })} />
-              <span className={`st-preview st-${id}`} aria-hidden="true" />
-              {label}
-            </label>
-          ))}
-        </fieldset>
-        {check("showCoordinates", "Show coordinates", "Letters and numbers along the edges of the board.")}
-        {check("showLegalMoves", "Show legal moves", "Marks where the piece you picked up can go.")}
-        {check("showEvalBar", "Show the evaluation bar while playing", "Full-strength Stockfish’s view of the position, updated on your turn.")}
-      </section>
+        <section className="panel st-group" aria-labelledby="st-moves">
+          <h3 id="st-moves">Moves</h3>
+          {check("premoves", "Allow premoves", "Set your next move while your opponent is thinking.")}
+          {check("autoQueen", "Always promote to a queen", "Skips the choice of piece. Puzzles always let you choose.")}
+        </section>
+      </div>
 
-      <section className="panel st-group" aria-labelledby="st-moves">
-        <h3 id="st-moves">Moves</h3>
-        {check("premoves", "Allow premoves", "Set your next move while your opponent is thinking.")}
-        {check("autoQueen", "Always promote to a queen", "Skips the choice of piece. Puzzles always let you choose.")}
-      </section>
+      <div className="st-column">
+        <SoundGroup prefs={draft} onChange={change} toggle={check("sound", "Play sounds")} />
 
-      <section className="panel st-group" aria-labelledby="st-engine">
-        <h3 id="st-engine">Engine</h3>
-        <EngineCheck onStatus={onStatus} />
-        <Threads value={draft.threads} onChange={(threads) => change({ threads }, TYPING_DELAY)} />
-        <label className="st-field">
-          <span>Memory for analysis</span>
-          <select value={draft.hashMb} aria-describedby="st-memory-help" onChange={(e) => change({ hashMb: Number(e.target.value) })}>
-            {memoryOptions(draft.hashMb).map((mb) => <option key={mb} value={mb}>{memoryLabel(mb)}</option>)}
-          </select>
-          <small id="st-memory-help" className="muted">
-            More memory helps long, deep analysis; choose less than what your computer has free.
-          </small>
-        </label>
-      </section>
+        <section className="panel st-group" aria-labelledby="st-engine">
+          <h3 id="st-engine">Engine</h3>
+          <EngineCheck onStatus={onStatus} />
+          <Threads value={draft.threads} onChange={(threads) => change({ threads }, TYPING_DELAY)} />
+          <label className="st-field">
+            <span>Memory for analysis</span>
+            <select value={draft.hashMb} aria-describedby="st-memory-help" onChange={(e) => change({ hashMb: Number(e.target.value) })}>
+              {memoryOptions(draft.hashMb).map((mb) => <option key={mb} value={mb}>{memoryLabel(mb)}</option>)}
+            </select>
+            <small id="st-memory-help" className="muted">
+              More memory helps long, deep analysis; choose less than what your computer has free.
+            </small>
+          </label>
+        </section>
+      </div>
     </div>
   );
 }

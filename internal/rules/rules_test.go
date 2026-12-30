@@ -122,7 +122,7 @@ func TestBook(t *testing.T) {
 		{play("e2e4", "e7e5", "g1f3", "b8c6", "f1c4"), "Italian Game", true},
 		{play("g1f3", "b8c6", "e2e4", "e7e5", "f1c4"), "Italian Game", true}, // another order
 		{play("e2e4"), "", true},
-		{play("e2e4", "e7e5", "g1f3", "d7d6"), "Philidor Defense", true}, // on the way to it
+		{play("e2e4", "e7e5", "g1f3", "d7d6"), "Philidor Defence", true}, // on the way to it
 		{play("d2d4", "g8f6", "c2c4", "g7g6"), "", true},                 // could become several
 		{play("f2f3"), "", false},
 	} {

@@ -109,10 +109,21 @@ export interface GameSummary {
     "playedAt": string;
 
     /**
+     * the opponent; "" when imported
+     */
+    "presetId": string;
+
+    /**
      * plies
      */
     "moveCount": number;
     "reviewed": boolean;
+
+    /**
+     * Of a reviewed game, 0..100; -1 for a side that has not moved.
+     */
+    "whiteAccuracy": number;
+    "blackAccuracy": number;
 }
 
 /**
@@ -230,6 +241,11 @@ export interface Puzzle {
 export interface PuzzleFilter {
     "minRating": number;
     "maxRating": number;
+
+    /**
+     * take the closest puzzles when the range has none
+     */
+    "widen": boolean;
     "theme": string;
 }
 
@@ -305,7 +321,7 @@ export interface Settings {
     "volume": number;
 
     /**
-     * "brown", "blue" or "green"
+     * one of library.boardThemes
      */
     "boardTheme": string;
     "showCoordinates": boolean;

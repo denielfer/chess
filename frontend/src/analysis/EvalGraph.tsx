@@ -24,6 +24,19 @@ const MARKERS: Record<string, string> = {
   blunder: "M0-6L6 0L0 6L-6 0Z",
 };
 const Marker = ({ kind }: { kind: string }) => <path className={"an-marker an-" + kind} d={MARKERS[kind]} />;
+const TICKS = <span className="an-ticks muted num" aria-hidden="true"><i>100</i><i>50</i><i>0</i></span>;
+const MIDDLE = <path className="an-mid" d="M0 50H100" />;
+
+/** The frame of the graph, while its numbers are not known yet. */
+export const EmptyGraph = () => (
+  <figure className="an-graph" aria-hidden="true">
+    <figcaption className="muted">White’s winning chances</figcaption>
+    <div className="an-plot">
+      {TICKS}
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none">{MIDDLE}</svg>
+    </div>
+  </figure>
+);
 
 /** The winning chances over the whole game. */
 export const EvalGraph = memo(function EvalGraph({ positions: all, moves, labels, current, onGo, player }: Props) {
@@ -62,7 +75,7 @@ export const EvalGraph = memo(function EvalGraph({ positions: all, moves, labels
         )}
       </figcaption>
       <div className="an-plot">
-        <span className="an-ticks muted num" aria-hidden="true"><i>100</i><i>50</i><i>0</i></span>
+        {TICKS}
         <svg
           role="slider"
           tabIndex={0}
@@ -78,7 +91,7 @@ export const EvalGraph = memo(function EvalGraph({ positions: all, moves, labels
         >
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%">
             <path className="an-area" d={areaPath(pts)} />
-            <path className="an-mid" d="M0 50H100" />
+            {MIDDLE}
             <path className="an-line" d={linePath(pts)} />
           </svg>
           {current !== null && pts[current] && (

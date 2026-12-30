@@ -1,5 +1,6 @@
 // Chess rules helpers on top of chess.js. Moves are always UCI strings ("e2e4", "e7e8q").
 import { Chess } from "chess.js";
+import { placement } from "./boardModel";
 
 export const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 export type Color = "white" | "black";
@@ -24,9 +25,33 @@ export interface Replay {
   over: { result: "1-0" | "0-1" | "1/2-1/2"; reason: EndReason } | null;
 }
 
+const CASTLES = { K: ["e1", "h1"], Q: ["e1", "a1"], k: ["e8", "h8"], q: ["e8", "a8"] } as const;
+
+/**
+ * The FEN without the castling and en passant rights that its pieces do not allow. chess.js takes
+ * them at their word: a king could castle with a rook that is not there, or break the board.
+ */
+export function soundFen(fen: string): string {
+  const f = fen.trim().split(/\s+/);
+  if (f.length < 3) return fen;
+  const at = placement(f[0]);
+  const rights = (Object.keys(CASTLES) as (keyof typeof CASTLES)[]).filter((c) => {
+    const [king, rook] = CASTLES[c];
+    const color = c < "a" ? "w" : "b";
+    return f[2].includes(c) && at.get(king) === color + "k" && at.get(rook) === color + "r";
+  });
+  f[2] = rights.join("") || "-";
+  if (/^[a-h][36]$/.test(f[3] ?? "")) {
+    const file = f[3][0];
+    const [pawn, on, from] = f[3][1] === "3" ? ["wp", "4", "2"] : ["bp", "5", "7"];
+    if (at.get(file + on) !== pawn || at.has(f[3]) || at.has(file + from)) f[3] = "-";
+  }
+  return f.join(" ");
+}
+
 /** Plays the moves from startFen ("" = standard). Throws if a move is illegal. */
 export function replay(startFen: string, moves: string[]): Replay {
-  const c = new Chess(startFen || START_FEN);
+  const c = new Chess(startFen ? soundFen(startFen) : START_FEN);
   const fens = [c.fen()];
   const sans: string[] = [];
   for (const m of moves) {
@@ -120,8 +145,9 @@ export function toPgn(g: PgnInfo): string {
   c.setHeader("Site", "Chess app");
   c.setHeader("Date", pgnDate(g.date));
   c.setHeader("Round", "-");
-  c.setHeader("White", g.white);
-  c.setHeader("Black", g.black);
+  // A quotation mark would end the tag: chess.js neither writes nor reads an escaped one.
+  c.setHeader("White", g.white.replace(/"/g, "'"));
+  c.setHeader("Black", g.black.replace(/"/g, "'"));
   c.setHeader("Result", g.result);
   return c.pgn();
 }
@@ -134,7 +160,7 @@ export function fromPgn(text: string): PgnInfo {
   return {
     white: h.White && h.White !== "?" ? h.White : "White",
     black: h.Black && h.Black !== "?" ? h.Black : "Black",
-    result: h.Result ?? "*",
+    result: ["1-0", "0-1", "1/2-1/2"].includes(h.Result) ? h.Result : "*",
     startFen: h.FEN ?? "",
     moves: c.history({ verbose: true }).map((m) => m.from + m.to + (m.promotion ?? "")),
     date: h.Date?.replace(/\./g, "-"),

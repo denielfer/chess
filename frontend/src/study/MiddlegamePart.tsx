@@ -1,4 +1,5 @@
 import type { Preset } from "../api";
+import { Done } from "./Done";
 import { MODES, taskIds, type Mode, type Progress } from "./middlegame";
 import { MODE_NAME } from "./TrainingView";
 
@@ -24,26 +25,24 @@ export function MiddlegamePart({ progress, opponents, opponent, error, onOpponen
     <section className="sy-part" aria-labelledby="sy-middlegame">
       <div className="sy-part-head">
         <h3 id="sy-middlegame">Middlegame</h3>
-        <label className="row">
+        <p className="muted">Play a real position against the engine. Then see which of your moves turned the game, and play on from there.</p>
+        <label className="sy-opponent">
           <span className="muted">Opponent</span>
           <select value={opponent?.id ?? ""} disabled={!opponents?.length} onChange={(e) => onOpponent(e.target.value)}>
             {opponents?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </label>
       </div>
-      <p className="muted">Play a real position against the engine. Then see which of your moves turned the game, and play on from there.</p>
       {error && <p role="alert">The opponents could not be loaded. {error}</p>}
-      <ol className="sy-list">
+      <ol className="sy-list sy-three">
         {MODES.map((mode) => {
           const ids = taskIds(mode);
-          const n = ids.filter((id) => done.has(id)).length;
           return (
             <li key={mode}>
               <button className="sy-card" disabled={!opponent} onClick={() => onStart(mode)}>
-                <span className="sy-title"><strong>{MODE_NAME[mode]}</strong></span>
-                <span />
-                <span className="muted">{ABOUT[mode]}</span>
-                <span className="sy-foot num">{n ? `${n} of ${ids.length} passed` : `${ids.length} positions`}</span>
+                <strong>{MODE_NAME[mode]}</strong>
+                <span className="muted sy-idea">{ABOUT[mode]}</span>
+                <Done done={ids.filter((id) => done.has(id)).length} total={ids.length} what="positions" word="passed" />
               </button>
             </li>
           );

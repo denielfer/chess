@@ -2,39 +2,88 @@
    so the board may be larger than on the other pages. */
 .pz-layout { --board: min(calc(100vh - 90px), calc(100vw - 380px)); }
 .layout.pz-layout { grid-template-columns: var(--board) minmax(300px, 400px); }
+/* The page scrolls in some states and not in others: its bar must not change the width. */
+.page:has(.pz-layout) { scrollbar-gutter: stable; }
 .pz-board { position: sticky; top: 0; width: 100%; }
 .pz-empty { aspect-ratio: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; }
 .pz-side { display: grid; gap: 12px; min-width: 0; }
 .pz-side p { margin: 0; }
-.pz-side button[aria-disabled="true"] { opacity: .45; cursor: default; border-color: var(--line); }
-.pz-small { font-size: 13px; }
-
-.pz-main { display: grid; gap: 12px; }
-.pz-main > .row > button { padding-inline: 11px; }
-.pz-status { min-height: 2.8em; font-size: 17px; line-height: 1.4; }
-.pz-error { display: grid; gap: 8px; justify-items: start; color: #f0a094; overflow-wrap: anywhere; }
-.pz-error button { color: var(--text); }
-
-.pz-finished { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
-.pz-moves { display: flex; flex-wrap: wrap; gap: 2px 6px; margin: 0; padding: 0; list-style: none; }
-.pz-moves li { display: flex; align-items: center; gap: 2px; }
-.pz-moves button { background: none; border-color: transparent; padding: 3px 7px; }
-.pz-moves button[aria-current] { background: var(--raised); border-color: var(--accent); }
-
-.pz-rating { display: flex; align-items: baseline; gap: 8px; }
-.pz-rating strong { font-size: 24px; line-height: 1.2; }
+.pz-side button[aria-disabled="true"] { opacity: .45; cursor: default; }
+.pz-side button[aria-disabled="true"]:not(.icon-button) { border-color: var(--line); }
 .pz-up { color: var(--good); }
-.pz-down { color: #f0a094; }
-.pz-stats dl { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px; margin: 8px 0 0; }
-.pz-stats dt { color: var(--muted); font-size: 13px; }
-.pz-stats dd { margin: 0; }
+.pz-down { color: var(--danger); }
+.pz-problem { color: var(--danger); overflow-wrap: anywhere; }
+.pz-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.pz-filters { display: grid; gap: 10px; }
+/* Every part keeps its height from the first move to the last, so that nothing under it moves. */
+.pz-main { padding: 0; overflow: hidden; }
+.pz-verdict { display: grid; grid-template-columns: 44px minmax(0, 1fr) 86px; align-items: center; gap: 12px; height: 86px; padding: 0 14px; border-bottom: 1px solid var(--line); --tone: var(--muted); transition: background-color .15s, opacity .2s; }
+.pz-verdict[data-tone="right"], .pz-verdict[data-tone="solved"] { --tone: var(--good); }
+.pz-verdict[data-tone="solved"] { background: rgb(127 191 122 / .16); }
+.pz-verdict[data-tone="wrong"] { --tone: var(--blunder); background: var(--danger-ground); }
+.pz-verdict[data-tone="failed"] { --tone: var(--danger); }
+.pz-verdict[data-tone="hint"] { --tone: var(--accent); }
+/* Only a puzzle that is slow to come dims the old message. */
+.pz-verdict[aria-busy="true"] { opacity: .5; transition: opacity .2s .4s; }
+.pz-tile { display: grid; place-items: center; width: 44px; height: 44px; border: 2px solid var(--tone); border-radius: 4px; color: var(--tone); }
+.pz-tile .icon { width: 26px; height: 26px; }
+.pz-verdict:is([data-tone="solved"], [data-tone="wrong"]) .pz-tile { background: var(--tone); color: var(--accent-ink); }
+.pz-king { border: 0; background: var(--light); }
+.pz-king img { width: 40px; height: 40px; }
+.pz-words { font-size: 14px; line-height: 1.3; white-space: pre-line; }
+.pz-title { font-size: 17px; font-weight: 600; line-height: 1.25; }
+.pz-verdict:is([data-tone="right"], [data-tone="solved"]) .pz-title { color: var(--good); }
+.pz-rating { line-height: 1.25; }
+.pz-rating > .muted { display: block; font-size: 13px; }
+.pz-rating strong { font-size: 22px; }
+
+.pz-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); gap: 8px; margin: 14px 14px 0; }
+.pz-actions button { padding-inline: 6px; white-space: nowrap; }
+.pz-note { display: grid; align-content: safe center; height: 58px; margin: 0 14px; overflow-y: auto; font-size: 13px; line-height: 17px; }
+.pz-rated { margin-right: 10px; }
+
+.pz-moves { height: 112px; margin: 0 14px; padding-top: 8px; border-top: 1px solid var(--line); }
+.pz-moves header { display: flex; align-items: center; height: 30px; }
+.pz-moves h3 { flex: 1; font-size: 15px; }
+.pz-moves ol { display: flex; flex-wrap: wrap; align-content: start; gap: 2px 4px; position: relative; height: 60px; margin: 2px -14px 0 -7px; padding: 0 14px 0 0; overflow-y: auto; list-style: none; font-size: 14px; }
+.pz-moves li { display: flex; align-items: center; gap: 2px; }
+.pz-moves li > .num { padding-left: 7px; }
+.pz-moves li button, .pz-played { padding: 2px 6px; border: 1px solid transparent; }
+.pz-moves li button { background: none; }
+.pz-moves li button:focus-visible { outline-offset: -2px; }
+.pz-moves li button[aria-current] { background: var(--raised); border-color: var(--accent); }
+
+.pz-progress { padding: 12px 14px; }
+.pz-session { display: flex; justify-content: space-between; gap: 10px; }
+/* A dot for each result to come. */
+.pz-strip { display: grid; grid-template-columns: repeat(20, 1fr); height: 18px; margin: 6px -2px 8px; padding: 0; list-style: none; background: radial-gradient(circle, var(--line) 1.5px, transparent 2px) 0 50% / 5% 18px repeat-x; }
+.pz-strip li { position: relative; display: grid; place-items: center; background: var(--panel); }
+.pz-strip .icon { width: 16px; height: 16px; stroke-width: 2.6; }
+.pz-progress dl { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px; height: 44px; margin: 0; }
+.pz-progress dt { color: var(--muted); font-size: 13px; }
+.pz-progress dd { margin: 0; }
+.pz-unsaved { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; height: 44px; }
+.pz-unsaved p { max-height: 100%; overflow-y: auto; font-size: 13px; line-height: 1.3; user-select: text; }
+
+.pz-filters { display: grid; gap: 10px; padding: 14px; }
 .pz-filters > label { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 8px; }
 .pz-range { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; }
 .pz-range label { display: grid; gap: 2px; min-width: 0; }
 .pz-range label span { font-size: 13px; color: var(--muted); }
-.pz-range .pz-error { grid-column: 1 / -1; }
+.pz-range .pz-problem { grid-column: 1 / -1; }
+
+/* A narrow column: the words take more lines. */
+.pz-side { container-type: inline-size; }
+@container (max-width: 360px) {
+  .pz-verdict { grid-template-columns: 36px minmax(0, 1fr) 62px; gap: 10px; height: 92px; padding: 0 12px; }
+  .pz-tile { width: 36px; height: 36px; }
+  .pz-king img { width: 33px; height: 33px; }
+  .pz-title { font-size: 16px; }
+  .pz-actions { grid-template-columns: minmax(0, 77fr) minmax(0, 97fr) minmax(0, 90fr); gap: 6px; margin-inline: 12px; font-size: 14px; }
+  .pz-actions button { padding-inline: 0; }
+  .pz-rating > .muted { font-size: 12px; }
+  .pz-rating > :last-child { display: block; min-height: 1.25em; }
+}
 
 @media (max-width: 699px) {
   .pz-layout { --board: min(calc(100vw - 60px), calc(100vh - 90px)); }

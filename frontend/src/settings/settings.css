@@ -1,4 +1,9 @@
 .st-page { display: grid; gap: 12px; max-width: 640px; margin: 0 auto; }
+.st-column { display: grid; align-content: start; gap: 12px; min-width: 0; }
+@media (min-width: 940px) {
+  .st-page { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 1180px; }
+  .st-top { grid-column: 1 / -1; }
+}
 .st-page p { margin: 0; }
 /* Stays in view, so that a failed save is seen wherever the page is scrolled to. */
 .st-top { position: sticky; top: calc(-1 * var(--gap)); z-index: 1; display: grid; gap: 8px; margin-top: calc(-1 * var(--gap)); padding: var(--gap) 0 4px; background: var(--bg); }
@@ -6,7 +11,7 @@
 .st-group { display: grid; gap: 14px; }
 .st-page small { display: block; font-size: 13px; }
 
-.st-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #f0a094; overflow-wrap: anywhere; }
+.st-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--danger); overflow-wrap: anywhere; }
 .st-error button { color: var(--text); flex: none; }
 
 .st-field { display: grid; gap: 4px; }
@@ -17,20 +22,21 @@
 .st-check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .st-check input { width: 16px; height: 16px; margin: 3px 0 0; flex: none; }
 
-.st-samples { display: flex; flex-wrap: wrap; gap: 8px; border: 0; margin: 0; padding: 0; }
-.st-themes { display: flex; flex-wrap: wrap; gap: 8px 20px; border: 0; margin: 0; padding: 0; }
+.st-samples { display: flex; flex-wrap: wrap; gap: 6px; border: 0; margin: 0; padding: 0; }
+.st-samples button { padding: 5px 10px; font-size: 14px; }
+.st-themes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; border: 0; margin: 0; padding: 0; }
 .st-themes legend, .st-samples legend { padding: 0; margin-bottom: 6px; }
-.st-themes label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.st-themes label { display: grid; gap: 6px; font-size: 14px; cursor: pointer; }
+.st-themes label > span:last-child { display: flex; align-items: center; gap: 6px; }
 .st-themes input { margin: 0; }
-/* Four by two squares in the board's own colours. */
-.st-preview { width: 72px; height: 36px; border-radius: 3px; background: conic-gradient(var(--dark) 25%, var(--light) 0 50%, var(--dark) 0 75%, var(--light) 0) 0 0 / 36px 36px; }
-.st-brown { --light: #f0d9b5; --dark: #b58863; }
-.st-blue { --light: #dee3e6; --dark: #8ca2ad; }
-.st-green { --light: #ebecd0; --dark: #739552; }
+.st-swatch { aspect-ratio: 1; overflow: hidden; border-radius: 3px; transition: box-shadow .12s; }
+.st-swatch > .mini { width: 200%; }
+.st-themes label:hover > .st-swatch { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--line); }
+.st-themes label:has(:checked) > .st-swatch { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
 
 .st-engine { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .st-engine > div { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .st-engine button { flex: none; }
 .st-engine button[aria-disabled="true"] { opacity: .45; cursor: default; }
-.st-problem { color: #f0a094; }
+.st-problem { color: var(--danger); }
 .st-engine code { user-select: text; }

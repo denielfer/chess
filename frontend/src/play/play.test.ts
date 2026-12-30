@@ -3,11 +3,14 @@ import type { Preset, Score } from "../api";
 import { replay, START_FEN } from "../shared/chess";
 import { clockText, flagged, lowTimeMs, newClock, press, remaining, run, stop } from "./clock";
 import {
-  acceptsDraw, cleanStart, endSound, endText, engineToMove, hasBareKing, initialState, moveRequest, movesOf, pickColor, reducer,
-  replyDelay, startProblem, takeBackTo, toRecord, type Action, type Config, type Game, type PlayState,
+  acceptsDraw, cleanStart, endSound, endText, engineToMove, cannotMate, initialState, moveRequest, movesOf, outcomeOf, pickColor, reducer,
+  replyDelay, startProblem, takeBackTo, toRecord, type Action, type Config, type Game, type PlayState, type Reason,
 } from "./game";
 import { material, moveRows } from "./view";
-import { DEFAULT_SETUP, draftOf, NEW_DRAFT, parseSetup, presetOf, strengthText, timeControlOf, toNumber } from "./setup";
+import { mannerOf, tallyOf } from "./opponents";
+import {
+  DEFAULT_SETUP, draftOf, NAME_MAX, NEW_DRAFT, parseSetup, presetOf, strengthText, timeControlOf, timeLabel, timeText, toNumber,
+} from "./setup";
 
 const preset: Preset = {
   id: "bot", name: "Bot", description: "", builtIn: true,
@@ -153,13 +156,19 @@ describe("game", () => {
     expect(game(over).end?.reason).toBe("time");
     expect(movesOf(game(over))).toHaveLength(4);
   });
-  it("is a draw on time against a bare king", () => {
+  it("is a draw on time against insufficient material", () => {
     let s = start({ startFen: "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1" });
     s = bot(reducer(s, me("e1d1", 0)), "e8d8", 0);
     expect(game(reducer(s, { type: "flag", now: 60_000 })).end).toEqual({
-      result: "1/2-1/2", reason: "time against a bare king",
+      result: "1/2-1/2", reason: "time against insufficient material",
     });
-    expect(hasBareKing(START_FEN, "white")).toBe(false);
+    expect(cannotMate(START_FEN, "white")).toBe(false);
+    // Black's pieces against White's, and whether Black could still win.
+    for (const [fen, never] of [
+      ["4k3/8/5b2/8/8/8/R7/4K3 w - - 0 1", true], ["4k3/8/5n2/8/8/8/Q7/4K3 w - - 0 1", true],
+      ["4k3/8/5n2/8/8/8/R7/4K3 w - - 0 1", false], ["4k3/8/5b2/8/8/8/P7/4K3 w - - 0 1", false],
+      ["4k3/8/4bb2/8/8/8/R7/4K3 w - - 0 1", false], ["4k3/7p/8/8/8/8/Q7/4K3 w - - 0 1", false],
+    ] as const) expect(cannotMate(fen, "black"), fen).toBe(never);
   });
 
   it("ends by checkmate, threefold repetition and resignation", () => {
@@ -182,7 +191,7 @@ describe("game", () => {
   it("accepts a draw only late in a level game", () => {
     const early = reducer(opening(), { type: "offerDraw", now: 22_000 });
     expect(game(early).end).toBeNull();
-    expect(game(early).notice).toBe("Bot declines the draw.");
+    expect(game(early).notice).toBe("Your draw offer was declined.");
     expect(early.token).toBe(opening().token);
     const g = game(opening());
     const long = (n: number, score: Score): Game => ({
@@ -225,14 +234,22 @@ describe("game", () => {
   });
 
   it("explains the end in words", () => {
-    expect(endText({ result: "0-1", reason: "checkmate" }, "white", "Bot")).toEqual({
-      title: "You lost", detail: "Bot won by checkmate.",
-    });
-    expect(endText({ result: "0-1", reason: "time" }, "black", "Bot").detail).toBe("You won on time.");
+    expect(endText({ result: "0-1", reason: "checkmate" }, "white", "Bot")).toEqual({ title: "You lost", detail: "By checkmate." });
+    expect(endText({ result: "0-1", reason: "time" }, "black", "Bot")).toEqual({ title: "You won", detail: "Time ran out for Bot." });
+    expect(endText({ result: "0-1", reason: "time" }, "white", "Bot").detail).toBe("You ran out of time.");
     expect(endText({ result: "0-1", reason: "resignation" }, "white", "Bot").detail).toBe("You resigned.");
-    expect(endText({ result: "1/2-1/2", reason: "agreement" }, "white", "Bot")).toEqual({
-      title: "Draw", detail: "Drawn by agreement.",
-    });
+    expect(endText({ result: "1/2-1/2", reason: "agreement" }, "white", "Bot")).toEqual({ title: "Draw", detail: "By agreement." });
+  });
+  it("explains every draw in one short line", () => {
+    const draws: Reason[] = [
+      "stalemate", "agreement", "insufficient material", "threefold repetition", "fifty-move rule", "time against insufficient material",
+    ];
+    for (const reason of draws) expect(endText({ result: "1/2-1/2", reason }, "white", "Bot").detail).toMatch(/^[A-Z].{8,40}\.$/);
+  });
+  it("sees a result from one side", () => {
+    expect([outcomeOf("1-0", "white"), outcomeOf("1-0", "black"), outcomeOf("0-1", "black")]).toEqual(["won", "lost", "won"]);
+    expect(outcomeOf("1/2-1/2", "black")).toBe("drawn");
+    expect([outcomeOf("*", "white"), outcomeOf("1-0", ""), outcomeOf("1/2-1/2", "")]).toEqual([null, null, null]);
   });
   it("makes the record to save", () => {
     const s = reducer(opening(), { type: "resign", now: 23_000 });
@@ -279,6 +296,28 @@ describe("view", () => {
   });
 });
 
+describe("opponents", () => {
+  const played = (presetId: string, playerColor: string, result: string) => ({ presetId, playerColor, result });
+  it("counts what the player did against each one", () => {
+    const all = tallyOf([
+      played("bot", "white", "1-0"), played("bot", "black", "1-0"), played("bot", "black", "0-1"), played("bot", "white", "1/2-1/2"),
+      played("other", "black", "1/2-1/2"),
+    ]);
+    expect(all.get("bot")).toEqual({ won: 2, drawn: 1, lost: 1 });
+    expect(all.get("other")).toEqual({ won: 0, drawn: 1, lost: 0 });
+    expect(all.get("nobody")).toBeUndefined();
+  });
+  it("leaves out imported and unfinished games", () => {
+    expect(tallyOf([played("", "", "1-0"), played("", "white", "1-0"), played("bot", "", "0-1"), played("bot", "white", "*")]).size).toBe(0);
+  });
+  it("says how an opponent plays, not how the engine is set", () => {
+    const club = { ...preset, id: "club-1400", description: "Stockfish limited to about 1400 Elo." };
+    expect(mannerOf(club)).not.toMatch(/Stockfish|Elo/);
+    expect(mannerOf({ ...club, builtIn: false })).toBe(club.description);
+    expect(mannerOf({ ...preset, description: "Kind." })).toBe("Kind.");
+  });
+});
+
 describe("setup", () => {
   it("survives bad remembered data", () => {
     for (const raw of [null, "", "{", "null", "[]", "7", '{"color":"red","time":"9+9","fen":5,"customStart":"yes"}']) {
@@ -299,6 +338,19 @@ describe("setup", () => {
     });
     expect(custom("2.5", "3")).toEqual({ ok: true, value: { initialMs: 150_000, incrementMs: 3_000 } });
     for (const [m, i] of [["0", "5"], ["x", "0"], ["5", ""], ["999", "0"]]) expect(custom(m, i).ok).toBe(false);
+  });
+  it("puts time controls into words", () => {
+    const words = (min: number, sec: number) => timeText({ initialMs: min * 60_000, incrementMs: sec * 1000 });
+    expect(words(0, 0)).toBe("Take as long as you like.");
+    expect(words(1, 0)).toBe("1 minute each.");
+    expect(words(15, 10)).toBe("15 minutes each, 10 seconds added per move.");
+    expect(words(0.5, 1)).toBe("30 seconds each, 1 second added per move.");
+    expect([timeLabel({ initialMs: 150_000, incrementMs: 3_000 }), timeLabel({ initialMs: 0, incrementMs: 0 })]).toEqual(["2.5+3", "no clock"]);
+  });
+  it("keeps the name of a copy within what can be saved", () => {
+    const copy = draftOf({ ...preset, name: "x".repeat(NAME_MAX) }, true);
+    expect(copy.name).toHaveLength(NAME_MAX);
+    expect(copy.name).toMatch(/ \(copy\)$/);
   });
   it("turns presets into drafts and back", () => {
     const copy = draftOf(preset, true);

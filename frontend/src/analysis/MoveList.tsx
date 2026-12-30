@@ -1,6 +1,7 @@
 import { Fragment, memo, useEffect, useRef, type ReactNode } from "react";
 import { classOf, stands } from "./classes";
 import { classIcon } from "./classIcons";
+import { turnOf } from "../shared/chess";
 import type { TipHandlers } from "../shared/Tip";
 import { lineFrom, moveNo, ROOT, type Tree } from "./tree";
 
@@ -22,15 +23,26 @@ export const MoveList = memo(function MoveList({ tree, current, classes, onGo, t
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const on = el.querySelector<HTMLElement>("[aria-current]");
-    if (!on) {
-      el.scrollTop = 0;
-      return;
-    }
-    const a = on.getBoundingClientRect();
-    const b = el.getBoundingClientRect();
-    if (a.top < b.top + 8) el.scrollTop += a.top - b.top - 40;
-    else if (a.bottom > b.bottom - 8) el.scrollTop += a.bottom - b.bottom + 40;
+    const show = () => {
+      const on = el.querySelector<HTMLElement>("[aria-current]");
+      if (!on) {
+        el.scrollTop = 0;
+        return;
+      }
+      const top = on.offsetTop;
+      const bottom = top + on.offsetHeight;
+      const above = top < el.scrollTop;
+      if (!above && bottom <= el.scrollTop + el.clientHeight) return;
+      const to = above ? top - 40 : bottom + 40 - el.clientHeight;
+      // Where it can be, the first row in sight is a whole one.
+      const rows = [...el.querySelectorAll<HTMLElement>(".an-main > .an-no")].map((n) => n.offsetTop - 2);
+      el.scrollTop = rows.find((y) => y >= to && y < top) ?? to;
+    };
+    show();
+    // The list gets shorter when a review begins.
+    const resized = new ResizeObserver(show);
+    resized.observe(el);
+    return () => resized.disconnect();
   }, [current, tree]);
 
   const first = tree.nodes[ROOT].children[0];
@@ -85,7 +97,8 @@ export const MoveList = memo(function MoveList({ tree, current, classes, onGo, t
 
   if (first === undefined) {
     return (
-      <div className="an-moves an-empty muted" ref={box}>
+      <div className="an-moves muted" ref={box}>
+        {tree.startFen && (turnOf(tree.startFen) === "white" ? "White to move. " : "Black to move. ")}
         Play a move on the board, or import a game.
       </div>
     );

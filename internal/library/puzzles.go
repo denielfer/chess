@@ -181,7 +181,11 @@ func (s *Service) NextPuzzle(f model.PuzzleFilter) (model.Puzzle, error) {
 	if f.Theme != "" {
 		list = set.byTheme[f.Theme]
 	}
-	list = set.between(list, lo, hi)
+	found := set.between(list, lo, hi)
+	for d := ratingStep; f.Widen && len(found) == 0 && len(list) > 0; d += ratingStep {
+		found = set.between(list, lo-d, hi+d)
+	}
+	list = found
 	if len(list) == 0 {
 		return model.Puzzle{}, errors.New("no puzzles match this theme and rating range")
 	}

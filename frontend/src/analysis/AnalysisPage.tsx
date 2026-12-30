@@ -1,21 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorText, library, type Game, type GameReview, type Settings } from "../api";
 import { Board, type Mark } from "../shared/Board";
-import { other, toPgn, type Color } from "../shared/chess";
+import { other, toPgn, turnOf, type Color } from "../shared/chess";
 import { EvalBar } from "../shared/EvalBar";
 import { Icon } from "../shared/Icon";
+import { inField, plainKey } from "../shared/keys";
 import { moveSounds, playStep } from "../shared/sound";
 import { useTip } from "../shared/Tip";
 import { useLive } from "../shared/useLive";
+import { useOpening } from "../shared/useOpening";
 import "./analysis.css";
 import { classOf, outdated } from "./classes";
 import { classIcon } from "./classIcons";
 import { ClassTip } from "./ClassTip";
+import { LIMITS, readEngine, saveEngine } from "./engineOptions";
+import { EnginePanel } from "./EnginePanel";
 import { storyOf } from "./explain";
-import { EnginePanel, LIMITS, type EngineOptions } from "./EnginePanel";
-import { fits } from "./graph";
+import { accuracyOf, fits } from "./graph";
+import { ImportForm } from "./ImportForm";
 import { readImport } from "./importText";
 import { MoveList } from "./MoveList";
+import { Popover } from "./Popover";
 import { ReviewPanel, SPEEDS, type SpeedId } from "./ReviewPanel";
 import {
   addLine, departure, gameLine, lineFrom, mainLine, moveLabel, movesOf, newTree, outcome, pathTo, promote, remove, ROOT, sibling,
@@ -38,15 +43,18 @@ interface Doc {
   loaded: string[];
   /** The stored game, when it came from storage. */
   game: Game | null;
+  /** The text of an imported game, or "". */
+  pgn: string;
   /** ids are the nodes of the reviewed line, root first. */
   review: { data: GameReview; ids: number[] } | null;
 }
 
 interface Job { req: ReviewJob; ids: number[]; game: Game | null }
-interface Notice { text: string; undo?: Doc; bad?: boolean }
+/** What just happened. A bad notice stays until it is closed. */
+interface Notice { text: string; undo?: () => void; bad?: boolean }
 
 const emptyDoc = (): Doc => ({
-  tree: newTree(), current: ROOT, white: "White", black: "Black", result: "*", reason: "", loaded: [], game: null, review: null,
+  tree: newTree(), current: ROOT, white: "White", black: "Black", result: "*", reason: "", loaded: [], game: null, pgn: "", review: null,
 });
 
 function docFromGame(g: Game): Doc {
@@ -54,14 +62,12 @@ function docFromGame(g: Game): Doc {
   const tree = treeFrom(g.startFen, moves);
   return {
     tree, current: ROOT, white: g.white || "White", black: g.black || "Black", result: g.result || "*", reason: g.reason,
-    date: g.playedAt || undefined, loaded: moves, game: g.id ? g : null,
+    date: g.playedAt || undefined, loaded: moves, game: g.id ? g : null, pgn: g.id && !g.playerColor ? g.pgn : "",
     review: fits(g.review, moves.length) ? { data: g.review, ids: mainLine(tree) } : null,
   };
 }
 
 const sameMoves = (a: string[], b: string[]) => a.length === b.length && a.every((m, i) => m === b[i]);
-const isField = (t: EventTarget | null) =>
-  t instanceof HTMLElement && (t.isContentEditable || t.matches('textarea, select, input:not([type="checkbox"])'));
 let jobs = 0;
 
 /** The moves a review covers. A finished game ends where it ended: moves tried after it are not part of it. */
@@ -92,11 +98,12 @@ const readAuto = () => {
 export function AnalysisPage({ settings, active, target }: AnalysisPageProps) {
   const [doc, setDoc] = useState<Doc>(emptyDoc);
   const [orientation, setOrientation] = useState<Color>("white");
-  const [options, setOptions] = useState<EngineOptions>({ on: true, lines: 3, limit: "d24", arrows: true });
+  const [options, setOptions] = useState(readEngine);
   const [job, setJob] = useState<Job | null>(null);
   const [reviewError, setReviewError] = useState("");
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [importing, setImporting] = useState(false);
+  /** Counts the games put on the board: the evaluation bar must not keep the score of the one before. */
+  const [opened, setOpened] = useState(0);
 
   const { tree, current } = doc;
   const node = tree.nodes[current];
@@ -115,7 +122,7 @@ export function AnalysisPage({ settings, active, target }: AnalysisPageProps) {
     setJob(wanted ? jobFor(d, "quick") : null);
     setReviewError("");
     setNotice(null);
-    setImporting(false);
+    setOpened((n) => n + 1);
     setDoc(d);
     setOrientation(side);
   };
@@ -138,6 +145,7 @@ export function AnalysisPage({ settings, active, target }: AnalysisPageProps) {
   // Moving around and changing the tree.
   const go = useCallback((id: number) => setDoc((d) => ({ ...d, current: id })), []);
   const play = useCallback((from: number, moves: string[]) => {
+    setNotice(null); // its Undo would take these moves away too
     setDoc((d) => {
       const r = addLine(d.tree, from, moves);
       return { ...d, tree: r.tree, current: r.id };
@@ -152,34 +160,44 @@ export function AnalysisPage({ settings, active, target }: AnalysisPageProps) {
   const over = useMemo(() => outcome(tree, current), [tree, current]);
   const branch = variationStart(tree, current);
   const away = useMemo(() => departure(tree, current, loaded), [tree, current, loaded]);
+  const opening = useOpening(tree.startFen, moves);
 
   /** A review only makes sense while all of its moves exist. */
   const reviewFor = (d: Doc, t: Tree) => (d.review?.ids.every((id) => t.nodes[id]) ? d.review : null);
+  /** Changes the tree with a way back, which leaves a review alone that is running or has ended meanwhile. */
+  const change = (text: string, after: Tree, at: number) => {
+    setNotice({ text, undo: () => setDoc((d) => ({ ...d, tree, current, review: d.review ?? doc.review })) });
+    setDoc({ ...doc, tree: after, current: at, review: reviewFor(doc, after) });
+  };
   const deleteBranch = () => {
     if (!away) return;
     // Inside a variation of the user's own line, delete only that one.
     const first = branch !== null && branch > away.first ? branch : away.first;
-    const after = remove(tree, first);
-    setNotice({ text: "Moves deleted.", undo: doc });
-    setDoc({ ...doc, tree: after, current: tree.nodes[first].parent, review: reviewFor(doc, after) });
+    change("Moves deleted.", remove(tree, first), tree.nodes[first].parent);
   };
   const undo = useCallback(() => setDoc((d) => {
     const r = undoMove(d.tree, d.current, d.loaded.length);
     return { ...d, tree: r.tree, current: r.id, review: reviewFor(d, r.tree) };
   }), []);
 
-  const latest = useRef({ tree, current, away });
-  latest.current = { tree, current, away };
+  const latest = useRef({ tree, current, away, open, game: doc.game });
+  latest.current = { tree, current, away, open, game: doc.game };
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof Element && e.target.closest(".an-pop")) return; // meant for the panel, not for the board behind it
       const undoKey = e.key === "Backspace" || (e.key.toLowerCase() === "z" && (e.ctrlKey || e.metaKey));
-      if (undoKey && !e.defaultPrevented && !isField(e.target)) {
+      if (undoKey && !e.defaultPrevented && !inField(e.target)) {
         e.preventDefault();
         undo();
         return;
       }
-      if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || isField(e.target)) return;
+      if (!plainKey(e)) return;
+      if (e.key.toLowerCase() === "f" && !e.repeat) {
+        e.preventDefault();
+        setOrientation(other);
+        return;
+      }
       const { tree: t, current: at } = latest.current;
       const line = lineFrom(t, at);
       const to: number | null | undefined = {
@@ -236,13 +254,18 @@ export function AnalysisPage({ settings, active, target }: AnalysisPageProps) {
     }
     library.SaveGame({ ...game, review: data }).then(
       (saved) => setDoc((d) => (d.game?.id === saved.id ? { ...d, game: saved } : d)),
-      (e) => setReviewError("The review is done, but it could not be saved: " + errorText(e)),
+      (e) => { if (latest.current.game?.id === game.id) setReviewError("The review is done, but it could not be saved: " + errorText(e)); },
     );
   });
   const startReview = (speed: SpeedId) => {
     setReviewError("");
     setJob(jobFor(doc, speed));
   };
+  useEffect(() => {
+    if (!job || job.ids.every((id) => tree.nodes[id])) return;
+    setJob(null);
+    setReviewError("The review stopped, because some of its moves were deleted.");
+  }, [job, tree]);
 
   const classes = useMemo(() => {
     const out: Record<number, string> = {};
@@ -297,35 +320,47 @@ export function AnalysisPage({ settings, active, target }: AnalysisPageProps) {
       setNotice({ text: `${what} could not be copied: ${errorText(e)}`, bad: true });
     }
   };
+  /** An imported game keeps its own headers and comments while its moves are untouched. */
   const pgn = () =>
-    toPgn({
+    (intact && doc.pgn) || toPgn({
       white: doc.white, black: doc.black, startFen: tree.startFen, moves: mainMoves, date: doc.date,
       result: intact ? doc.result : outcome(tree, main[main.length - 1])?.result ?? "*",
     });
 
-  const importText = (text: string) => {
+  const importDraft = useRef("");
+  const importGame = (text: string) => {
     const g = readImport(text);
     const t = treeFrom(g.startFen, g.moves);
-    open({ ...emptyDoc(), tree: t, white: g.white, black: g.black, result: g.result, date: g.date, loaded: g.moves }, "white");
+    const pgn = g.moves.length ? text.trim() : ""; // a position is no game
+    open({ ...emptyDoc(), tree: t, white: g.white, black: g.black, result: g.result, date: g.date, loaded: g.moves, pgn }, "white");
   };
   const reset = () => {
+    const empty = doc.tree.nextId === 1 && !doc.tree.startFen;
     open(emptyDoc(), "white");
-    if (doc.tree.nextId > 1 || doc.tree.startFen) setNotice({ text: "Board reset.", undo: doc });
+    // The second click of a double click clears nothing, and leaves the Undo of the first alone.
+    setNotice(empty ? notice : { text: "Board reset.", undo: () => latest.current.open(doc, orientation) });
   };
 
-  const name = (c: Color) => (
-    <div className="an-name">
-      <i className={"an-side-dot " + c} />
-      <span>{doc[c]}</span>
-      {c === orientation && intact && doc.result !== "*" && (
-        <span className="muted an-result">{doc.result.replace(/1\/2/g, "\u00bd")}{doc.reason && ", " + doc.reason}</span>
-      )}
-    </div>
-  );
+  const name = (c: Color) => {
+    const accuracy = review && accuracyOf(review.data, turnOf(tree.nodes[review.ids[0]].fen), c);
+    return (
+      <div className="an-name">
+        <i className={"an-side-dot " + c} />
+        <span title={doc[c]}>{doc[c]}</span>
+        {accuracy !== null && <span className="muted num an-share">accuracy {accuracy}%</span>}
+        {c === orientation && intact && doc.result !== "*" && (
+          <span className="muted an-result">{doc.result.replace(/1\/2/g, "\u00bd")}{doc.reason && ", " + doc.reason}</span>
+        )}
+      </div>
+    );
+  };
   const line = lineFrom(tree, current);
-  const nav = (label: string, icon: "first" | "previous" | "next" | "last", to: number, off: boolean) => (
-    <button className="an-icon" aria-label={label} title={label} disabled={off} onClick={() => go(to)}>
-      <Icon name={icon} />
+  const nav = (label: string, icon: "first" | "previous" | "next" | "last" | "undo" | "flip", off: boolean, onClick: () => void) => (
+    <button aria-label={label} title={label} disabled={off} onClick={onClick}><Icon name={icon} /></button>
+  );
+  const tool = (icon: "copy" | "again", label: string, title: string, onClick: () => void, short?: string) => (
+    <button className="with-icon an-small" aria-label={label} title={title} onClick={onClick}>
+      <Icon name={icon} /><span className="an-label">{label}</span>{short && <span className="an-short">{short}</span>}
     </button>
   );
 
@@ -337,7 +372,7 @@ export function AnalysisPage({ settings, active, target }: AnalysisPageProps) {
         <div className="an-board">
           {name(other(orientation))}
           <div className="an-board-row">
-            <EvalBar score={score ?? null} result={over?.result} orientation={orientation} />
+            <EvalBar key={opened} score={score ?? null} result={over?.result} orientation={orientation} />
             <Board
               fen={node.fen}
               orientation={orientation}
@@ -353,35 +388,63 @@ export function AnalysisPage({ settings, active, target }: AnalysisPageProps) {
             />
           </div>
           {name(orientation)}
-          <div className="an-nav">
-            {nav("First position (Home)", "first", ROOT, current === ROOT)}
-            {nav("Previous move (Left)", "previous", node.parent, current === ROOT)}
-            {nav("Next move (Right)", "next", line[1], line.length < 2)}
-            {nav("Last position (End)", "last", line[line.length - 1], line.length < 2)}
-            <button
-              className="an-icon" aria-label="Undo move (Backspace)" title="Undo a move you added (Backspace)"
-              disabled={current <= loaded} onClick={undo}
-            >
-              <Icon name="undo" />
-            </button>
-            <button className="an-icon" aria-label="Flip board" title="Flip board" onClick={() => setOrientation(other)}>
-              <Icon name="flip" />
-            </button>
-            {away && (
-              <button className="primary an-back" title="Back to where you left the game (Esc)" onClick={() => go(away.from)}>
-                {loaded ? "Back to game" : "Back to main line"}
-              </button>
+          <div className="an-bar">
+            <div className="an-nav">
+              {nav("First position (Home)", "first", current === ROOT, () => go(ROOT))}
+              {nav("Previous move (Left)", "previous", current === ROOT, () => go(node.parent))}
+              {nav("Next move (Right)", "next", line.length < 2, () => go(line[1]))}
+              {nav("Last position (End)", "last", line.length < 2, () => go(line[line.length - 1]))}
+              {nav("Undo a move you added (Backspace)", "undo", current <= loaded, undo)}
+              {nav("Flip the board (F)", "flip", false, () => setOrientation(other))}
+            </div>
+            <div className="an-tools">
+              <Popover icon="bring" label="Import" name="Import a game or a position" className="an-small">
+                {(close) => <ImportForm draft={importDraft} onImport={(text) => { importGame(text); close(); }} onCancel={close} />}
+              </Popover>
+              {tool("copy", "Copy PGN", "Copy the main line as PGN", () => copy("PGN", pgn), "PGN")}
+              {tool("copy", "Copy FEN", "Copy this position as FEN", () => copy("FEN", () => node.fen), "FEN")}
+              {tool("again", "Reset", "Clear the board for a new game", reset)}
+            </div>
+          </div>
+          {/* The buttons change places: the second click of a double click is not meant for the one that has just come. */}
+          <div className="an-foot" onClickCapture={(e) => { if (e.detail > 1) e.stopPropagation(); }}>
+            <div role="status" className={"an-notice" + (notice?.bad ? " an-error" : "")}>{notice?.text}</div>
+            {notice ? (
+              <>
+                {notice.undo && <button className="an-small" onClick={() => { setNotice(null); notice.undo!(); }}>Undo</button>}
+                {notice.bad && <button className="icon-button" aria-label="Close this message" onClick={() => setNotice(null)}><Icon name="cross" /></button>}
+              </>
+            ) : away ? (
+              <>
+                <span className="an-parts">
+                  <span>Your own line</span><span>, {away.from === ROOT ? "from the start" : "after " + moveLabel(tree, away.from)}</span>
+                </span>
+                {branch !== null && (
+                  <button className="an-small" onClick={() => change("This is the main line now.", promote(tree, current), current)}>Make main line</button>
+                )}
+                <button className="an-small danger" onClick={deleteBranch}>Delete</button>
+                <button className="an-small primary" title="Back to where you left the game (Esc)" onClick={() => go(away.from)}>
+                  {loaded ? "Back to game" : "Back to main line"}
+                </button>
+              </>
+            ) : branch !== null ? ( // the game itself, once another line is the main one
+              <>
+                <span className="an-parts">The game is a side line now.</span>
+                <button className="an-small" onClick={() => change("This is the main line now.", promote(tree, current), current)}>Make main line</button>
+              </>
+            ) : loaded > 0 && (
+              <span className="muted an-parts">
+                <span>Move any piece to try your own line.</span><span>&nbsp;The game stays as it was.</span>
+              </span>
             )}
           </div>
         </div>
 
         <div className="an-side">
-          {importing && <ImportForm onImport={importText} onCancel={() => setImporting(false)} />}
           <EnginePanel
             options={options}
-            onOptions={setOptions}
-            reviewing={job ? progress : null}
-            onStopReview={() => setJob(null)}
+            onOptions={(o) => { setOptions(o); saveEngine(o); }}
+            reviewing={!!job}
             fen={node.fen}
             over={over}
             update={live.update}
@@ -389,86 +452,30 @@ export function AnalysisPage({ settings, active, target }: AnalysisPageProps) {
             reviewed={reviewed}
             onPlay={(m) => play(current, m)}
           />
-          <section className="panel an-panel an-moves-panel" aria-label="Game">
+          <section className="panel an-panel an-game" aria-label="Game">
+            <p className="an-opening" title={opening || undefined}>
+              {opening || !tree.startFen ? <><span className="muted">Opening</span> {opening || "\u2013"}</> : <span className="muted">From a set-up position</span>}
+            </p>
             <MoveList tree={tree} current={current} classes={classes} onGo={go} tipFor={tipFor} />
-            {away ? (
-              <div className="row an-variation">
-                <span className="an-branch">
-                  Your own line, {away.from === ROOT ? "from the start" : "after " + moveLabel(tree, away.from)}
-                </span>
-                {branch !== null && (
-                  <button onClick={() => setDoc((d) => ({ ...d, tree: promote(d.tree, d.current) }))}>Make main line</button>
-                )}
-                <button className="danger" onClick={deleteBranch}>Delete</button>
-              </div>
-            ) : loaded > 0 && (
-              <p className="muted an-tip">Move any piece to try your own line. The game stays as it was.</p>
-            )}
-            <div className="row an-tools">
-              <button aria-expanded={importing} onClick={() => setImporting(!importing)}>Import</button>
-              <button onClick={() => copy("PGN", pgn)}>Copy PGN</button>
-              <button onClick={() => copy("FEN", () => node.fen)}>Copy FEN</button>
-              <button onClick={reset}>Reset</button>
-            </div>
-            <div role="status" className={"an-notice" + (notice?.bad ? " an-error" : "")}>
-              {notice?.text}
-              {notice?.undo && (
-                <button onClick={() => { setJob(null); setDoc(notice.undo!); setNotice(null); }}>Undo</button>
-              )}
-            </div>
           </section>
           <ReviewPanel
             tree={tree}
             current={current}
-            review={doc.review}
-            running={!!job}
+            review={review}
+            progress={job && progress}
             error={reviewError}
             canReview={mainMoves.length > 0}
             names={doc}
-            onStart={startReview}
             auto={auto}
-            bindTip={bindTip}
             onAuto={changeAuto}
+            onStart={startReview}
+            onStop={() => setJob(null)}
+            bindTip={bindTip}
             onGo={go}
             onPlay={play}
           />
         </div>
       </div>
     </div>
-  );
-}
-
-function ImportForm({ onImport, onCancel }: { onImport: (text: string) => void; onCancel: () => void }) {
-  const [text, setText] = useState("");
-  const [error, setError] = useState("");
-  return (
-    <form
-      className="panel an-panel an-import"
-      onSubmit={(e) => {
-        e.preventDefault();
-        try {
-          onImport(text);
-        } catch (err) {
-          setError(errorText(err));
-        }
-      }}
-      onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }}
-    >
-      <label htmlFor="an-import-text">Paste a PGN game or a FEN position</label>
-      <textarea
-        id="an-import-text"
-        rows={5}
-        autoFocus
-        spellCheck={false}
-        value={text}
-        aria-invalid={!!error}
-        onChange={(e) => { setText(e.target.value); setError(""); }}
-      />
-      {error && <p className="an-error" role="alert">{error}</p>}
-      <div className="row">
-        <button type="submit" className="primary">Load</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
-      </div>
-    </form>
   );
 }

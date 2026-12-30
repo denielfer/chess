@@ -442,8 +442,11 @@ func (g *progress) add(in info, now time.Time) {
 	}
 }
 
+// lastDepth is Stockfish's deepest iteration: "go infinite" then waits for "stop" in silence.
+const lastDepth = 245
+
 func (g *progress) stuck(now time.Time) bool {
-	return now.Sub(g.last) > max(g.least, stuckFactor*g.last.Sub(g.begun))
+	return g.depth < lastDepth && now.Sub(g.last) > max(g.least, stuckFactor*g.last.Sub(g.begun))
 }
 
 // slot owns one engine process, started on first use, and runs one search at a time.

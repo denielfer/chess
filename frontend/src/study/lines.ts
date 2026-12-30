@@ -63,16 +63,15 @@ function comments(lines: LineText[]): Map<string, string> {
 }
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-
 const idOf = (o: OpeningText, side: Color, l: LineText) => `${o.id}/${side}/${slug(l.name)}`;
 
-/** The ids of the lines of both sides. Cheap: no move is played. */
+/** The ids of the lines of both sides. They come from the texts alone, so that a list costs nothing. */
 export const lineIds = (o: OpeningText): string[] => sidesOf(o).flatMap((side) => o[side].map((l) => idOf(o, side, l)));
 
-/** The lines of one side, main line first. Throws if a move cannot be played. */
+/** The lines of one side, main line first. Plays every move, and throws if one cannot be played. */
 export function linesOf(o: OpeningText, side: Color): Line[] {
   const own = comments(o[side]);
-  const theirs = comments(side === "white" ? o.black : o.white);
+  const theirs = comments(o[other(side)]);
   return o[side].map((l) => {
     const c = new Chess();
     const list = tokens(l.moves);
@@ -83,4 +82,11 @@ export function linesOf(o: OpeningText, side: Color): Line[] {
     });
     return { id: idOf(o, side, l), side, name: l.name, about: l.about, plan: l.plan, steps };
   });
+}
+
+/** The line with this id, and the opening it belongs to. */
+export function findLine(id: string): { opening: OpeningText; line: Line } {
+  const [name, side] = id.split("/") as [string, Color];
+  const opening = OPENINGS.find((o) => o.id === name)!;
+  return { opening, line: linesOf(opening, side).find((l) => l.id === id)! };
 }

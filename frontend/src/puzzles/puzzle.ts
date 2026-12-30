@@ -1,6 +1,6 @@
 // The rules of solving one puzzle, as a pure reducer. The page only draws the state and
 // runs the timers. A puzzle follows the Lichess format: moves[0] is the opponent's.
-import type { Puzzle } from "../api";
+import type { Game, Puzzle } from "../api";
 import { isLegal, other, replay, turnOf, type Color } from "../shared/chess";
 
 export type Phase =
@@ -27,7 +27,7 @@ export interface PuzzleState {
   practice: boolean;
   /** 1 = the piece is shown, 2 = the move is shown. */
   hint: 0 | 1 | 2;
-  /** The refused move, in SAN. */
+  /** The refused move. */
   wrong: string | null;
   /** Changes when the board must be put back. */
   sync: number;
@@ -75,6 +75,19 @@ export const position = (s: PuzzleState): string => replay(s.puzzle.fen, s.line)
 export const otherMate = (s: PuzzleState): boolean =>
   s.phase === "done" && s.line[s.line.length - 1] !== s.puzzle.moves[s.line.length - 1];
 
+/** The square of the move just judged, for the mark on the board, or null when there is none to show. */
+export function judged(s: PuzzleState): { square: string; right: boolean } | null {
+  if (s.wrong) return { square: s.wrong.slice(2, 4), right: false };
+  const answered = s.phase === "reply" || (s.phase === "done" && s.spoiled !== "solution" && s.view === s.line.length);
+  return answered ? { square: s.line[s.line.length - 1].slice(2, 4), right: true } : null;
+}
+
+/** The puzzle with its listed moves, as a game to analyse from the solver's side. */
+export const asGame = ({ puzzle, solver }: PuzzleState): Game => ({
+  id: "", white: "White", black: "Black", playerColor: solver, presetId: "", result: "*", reason: "", playedAt: "",
+  timeControl: { initialMs: 0, incrementMs: 0 }, startFen: puzzle.fen, moves: puzzle.moves, pgn: "", review: null,
+});
+
 function advance(s: PuzzleState, uci: string): PuzzleState {
   const line = [...s.line, uci];
   const next = { ...s, line, view: line.length, hint: 0 as const, wrong: null };
@@ -101,7 +114,7 @@ export function reduce(s: PuzzleState | null, a: Action): PuzzleState | null {
       const r = replay(s.puzzle.fen, [...s.line, a.uci]);
       const last = s.line.length === s.puzzle.moves.length - 1;
       if (last && r.over?.reason === "checkmate") return advance(s, a.uci);
-      return { ...s, ...spoil(s, "wrong"), wrong: r.sans[s.line.length], sync: s.sync + 1 };
+      return { ...s, ...spoil(s, "wrong"), wrong: a.uci, sync: s.sync + 1 };
     }
     case "hint":
       if (s.phase !== "solve" || s.hint === 2) return s;

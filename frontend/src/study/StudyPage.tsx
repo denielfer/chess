@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { errorText, library, type Game, type Preset, type Settings } from "../api";
 import { parseSetup } from "../play/setup";
 import { CarlsenList } from "./CarlsenList";
@@ -58,18 +58,33 @@ export function StudyPage({ settings, active, onAnalyse }: StudyPageProps) {
     setLearned(next);
     saveLearned(next);
   };
-  const keep = (p: Progress) => {
-    setProgress(p);
-    saveProgress(p);
+  const newest = useRef(progress); // a click can come before the page is drawn with the last change
+  const keep = (change: (p: Progress) => Progress) => {
+    newest.current = change(newest.current);
+    setProgress(newest.current);
+    saveProgress(newest.current);
+  };
+
+  // A lesson and a training start at the top; the list comes back where it was left.
+  const root = useRef<HTMLDivElement>(null);
+  const place = useRef(0);
+  const listed = !shown && !training;
+  const leave = () => { if (listed) place.current = root.current!.closest(".page")!.scrollTop; };
+  useLayoutEffect(() => { root.current!.closest(".page")!.scrollTop = listed ? place.current : 0; }, [shown, training]);
+
+  const open = (s: Shown) => {
+    leave();
+    setShown(s);
   };
   const train = (task: Task) => {
-    keep(see(progress, task.id));
+    leave();
+    keep((p) => see(p, task.id));
     setTraining({ task, run: (training?.run ?? 0) + 1 });
   };
-  const next = (mode: Mode) => train(taskOf(taskAfter(training?.task.id, mode, taskIds(mode), learned, progress)));
+  const next = (mode: Mode) => train(taskOf(taskAfter(training?.task.id, mode, taskIds(mode), learned, newest.current)));
 
   return (
-    <>
+    <div ref={root}>
       {training && opponent && (
         <TrainingView
           key={training.run}
@@ -80,11 +95,11 @@ export function StudyPage({ settings, active, onAnalyse }: StudyPageProps) {
           backLabel={shown ? "Back to the lesson" : "Back to Study"}
           onBack={() => setTraining(null)}
           onNext={() => next(training.task.mode)}
-          onPassed={(id) => keep(pass(progress, id))}
+          onPassed={(id) => keep((p) => pass(p, id))}
           onAnalyse={onAnalyse}
         />
       )}
-      {/* Stays mounted, so that the lesson or the list is where it was afterwards. */}
+      {/* Stays mounted, so that the lesson is where it was afterwards. */}
       <div hidden={!!training}>
         {shown ? (
           <OpeningView
@@ -106,19 +121,14 @@ export function StudyPage({ settings, active, onAnalyse }: StudyPageProps) {
               opponents={opponents}
               opponent={opponent}
               error={error}
-              onOpponent={(id) => keep({ ...progress, opponent: id })}
+              onOpponent={(id) => keep((p) => ({ ...p, opponent: id }))}
               onStart={next}
             />
-            <OpeningsPart learned={learned} onOpen={(opening) => setShown({ opening })} />
-            <CarlsenList
-              onOpen={({ opening, line }) => {
-                const found = OPENINGS.find((o) => o.id === opening);
-                if (found) setShown({ opening: found, line });
-              }}
-            />
+            <OpeningsPart learned={learned} theme={settings.boardTheme} onOpen={(opening) => open({ opening })} />
+            <CarlsenList onOpen={({ opening, line }) => open({ opening: OPENINGS.find((o) => o.id === opening)!, line })} />
           </div>
         )}
       </div>
-    </>
+    </div>
   );
 }

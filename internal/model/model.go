@@ -185,8 +185,12 @@ type GameSummary struct {
 	Result      string `json:"result"`
 	Reason      string `json:"reason"`
 	PlayedAt    string `json:"playedAt"`
+	PresetID    string `json:"presetId"`  // the opponent; "" when imported
 	MoveCount   int    `json:"moveCount"` // plies
 	Reviewed    bool   `json:"reviewed"`
+	// Of a reviewed game, 0..100; -1 for a side that has not moved.
+	WhiteAccuracy float64 `json:"whiteAccuracy"`
+	BlackAccuracy float64 `json:"blackAccuracy"`
 }
 
 // Settings of the app.
@@ -196,7 +200,7 @@ type Settings struct {
 	HashMB          int    `json:"hashMb"`
 	Sound           bool   `json:"sound"`
 	Volume          int    `json:"volume"`     // 0 to 100
-	BoardTheme      string `json:"boardTheme"` // "brown", "blue" or "green"
+	BoardTheme      string `json:"boardTheme"` // one of library.boardThemes
 	ShowCoordinates bool   `json:"showCoordinates"`
 	ShowLegalMoves  bool   `json:"showLegalMoves"`
 	Premoves        bool   `json:"premoves"`
@@ -219,6 +223,7 @@ type Puzzle struct {
 type PuzzleFilter struct {
 	MinRating int    `json:"minRating"`
 	MaxRating int    `json:"maxRating"`
+	Widen     bool   `json:"widen"` // take the closest puzzles when the range has none
 	Theme     string `json:"theme"`
 }
 

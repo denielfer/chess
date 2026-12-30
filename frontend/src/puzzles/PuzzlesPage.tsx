@@ -1,17 +1,23 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { PuzzleStats, Settings } from "../api";
+import { useEffect, useMemo, useRef, useState, type Dispatch } from "react";
+import type { Game, PuzzleStats, Settings } from "../api";
 import { Board, type Mark } from "../shared/Board";
-import { replay } from "../shared/chess";
+import { other, replay } from "../shared/chess";
+import { Icon, type IconName } from "../shared/Icon";
+import { plainKey } from "../shared/keys";
+import { pieceImage } from "../shared/pieces";
 import { moveSounds, play, playStep, stepSounds, type SoundPrefs } from "../shared/sound";
+import { useLateClicks } from "../shared/useLateClicks";
 import { Filters } from "./Filters";
 import { parseChoice, type Choice } from "./filter";
-import { expectedMove, otherMate, type Action, type PuzzleState } from "./puzzle";
-import { moveLabels, signed, statusText } from "./text";
+import { asGame, expectedMove, judged, type Action, type PuzzleState } from "./puzzle";
+import { Progress } from "./Progress";
+import { moveLabels, sentence, signed, statusOf, type Status, type Tone } from "./text";
 import { themeName } from "./themes";
 import { usePuzzles } from "./usePuzzles";
+import { verdictImage } from "./verdict";
 import "./puzzles.css";
 
-export interface PuzzlesPageProps { settings: Settings; active: boolean }
+export interface PuzzlesPageProps { settings: Settings; active: boolean; onAnalyse: (g: Game) => void }
 
 const STORE = "chess.puzzles.filter";
 
@@ -23,14 +29,20 @@ function storedChoice(): Choice {
   }
 }
 
-export function PuzzlesPage({ settings, active }: PuzzlesPageProps) {
+/** Takes the focus off what was clicked before, so that Enter and H belong to the puzzle. */
+const letGo = () => (document.activeElement as HTMLElement | null)?.blur();
+
+export function PuzzlesPage({ settings, active, onAnalyse }: PuzzlesPageProps) {
   const [choice, setChoice] = useState(storedChoice);
+  /** Where the last puzzle was asked for: a problem with it is told there. */
+  const [asked, setAsked] = useState<"filters" | "next">("next");
   const pz = usePuzzles(active, choice);
   const { state, dispatch, loading } = pz;
   const game = useMemo(() => state && replay(state.puzzle.fen, state.line), [state?.puzzle, state?.line]);
 
   const choose = (c: Choice) => {
     setChoice(c);
+    setAsked("filters");
     try {
       localStorage.setItem(STORE, JSON.stringify(c));
     } catch {
@@ -38,9 +50,17 @@ export function PuzzlesPage({ settings, active }: PuzzlesPageProps) {
     }
     void pz.load(c);
   };
+  const next = () => {
+    if (loading) return;
+    setAsked("next");
+    void pz.load(choice);
+  };
+
+  /** While the next puzzle is on its way, a late hint must not fail the one left behind. */
+  const act = (a: Action) => { if (!loading || a.type === "view") dispatch(a); };
 
   useSounds(state, game?.sans, settings);
-  useArrowKeys(active && state?.phase === "done", state?.view ?? 0, dispatch);
+  useKeys(active, state, act, next);
 
   const hint = state?.phase === "solve" ? state.hint : 0;
   const hinted = hint && state ? expectedMove(state) : "";
@@ -49,12 +69,14 @@ export function PuzzlesPage({ settings, active }: PuzzlesPageProps) {
     const orig = hinted.slice(0, 2);
     return [hint === 2 ? { orig, dest: hinted.slice(2, 4), brush: "green" } : { orig, brush: "green" }];
   }, [hinted, hint]);
-
-  const status = loading || !state ? (pz.loadError ? "" : "Loading a puzzle…") : statusText(state);
+  const badge = useMemo(() => {
+    const mark = state && judged(state);
+    return mark && { square: mark.square, image: verdictImage(mark.right), title: mark.right ? "Right" : "Not the move" };
+  }, [state]);
 
   return (
     <div className="layout pz-layout">
-      <div className="pz-board" role="group" aria-label="Puzzle board">
+      <div className="pz-board" role="group" aria-label="Puzzle board" onPointerDownCapture={letGo}>
         {state && game ? (
           <Board
             fen={game.fens[state.view]}
@@ -67,6 +89,7 @@ export function PuzzlesPage({ settings, active }: PuzzlesPageProps) {
             showLegal={settings.showLegalMoves}
             theme={settings.boardTheme}
             marks={marks}
+            badge={badge}
             syncKey={state.sync}
             onMove={(uci) => dispatch({ type: "move", uci })}
           />
@@ -76,117 +99,168 @@ export function PuzzlesPage({ settings, active }: PuzzlesPageProps) {
       </div>
 
       <div className="pz-side">
-        <section className="panel pz-main" aria-label="Puzzle">
-          <p className="pz-status" role="status">
-            {/* A new element each time, so that a repeated message is announced again. */}
-            <span key={state ? `${state.key}-${state.sync}` : 0}>{status}</span>
-          </p>
-          {pz.loadError && (
-            <div role="alert" className="pz-error">
-              <p>Could not load a puzzle: {pz.loadError}</p>
-              <button onClick={() => pz.load(choice)}>Load again</button>
-            </div>
-          )}
-          {state && <Actions state={state} dispatch={dispatch} onNext={() => pz.load(choice)} />}
-          {state?.phase === "done" && game && <Finished state={state} sans={game.sans} dispatch={dispatch} />}
+        <section className="panel pz-main" aria-label="Puzzle" onMouseDown={(e) => { e.preventDefault(); letGo(); }}>
+          <Verdict state={state} error={pz.loadError} busy={loading} theme={settings.boardTheme} rating={pz.stats?.rating} change={pz.change} />
+          <Actions state={state} dispatch={act} stuck={!state && !!pz.loadError} onNext={next} onAnalyse={() => state && onAnalyse(asGame(state))} />
+          <Note state={state} problem={state && asked === "next" ? pz.loadError : ""} />
+          <Moves state={state} sans={game?.sans ?? []} dispatch={dispatch} />
         </section>
-        <Progress stats={pz.stats} change={pz.change} />
-        {pz.unsaved && (
-          <div role="alert" className="panel pz-error">
-            <p>The result was not saved: {pz.unsaved}</p>
-            <button onClick={pz.saveAgain}>Save again</button>
-          </div>
-        )}
-        <Filters choice={choice} themes={pz.themes} onChange={choose} />
+        <Progress stats={pz.stats} session={pz.session} unsaved={pz.unsaved} onSave={pz.saveAgain} />
+        <Filters choice={choice} themes={pz.themes} failure={state && asked === "filters" ? pz.loadError : ""} onChange={choose} />
       </div>
     </div>
   );
 }
 
-interface Part { state: PuzzleState; dispatch: (a: Action) => void }
+const ICONS: Partial<Record<Tone, IconName>> = {
+  right: "check", solved: "check", wrong: "cross", failed: "cross", hint: "bulb", show: "forward",
+};
 
-function Actions({ state, dispatch, onNext }: Part & { onNext: () => void }) {
-  const done = state.phase === "done";
-  const showing = state.phase === "show";
-  const warn = !done && state.result === null;
-  // aria-disabled instead of disabled: a disabled button would drop the keyboard focus.
-  // "Show solution" and "Try again" share a place, so the focus survives the end of the puzzle.
+interface VerdictProps {
+  state: PuzzleState | null;
+  error: string;
+  busy: boolean;
+  theme: string;
+  rating: PuzzleStats["rating"] | undefined;
+  change: number | null;
+}
+
+/** What is going on, at a glance, and the rating beside it. It never changes its height. */
+function Verdict({ state, error, busy, theme, rating, change }: VerdictProps) {
+  const { tone, title, detail }: Status = state ? statusOf(state)
+    : error ? { tone: "failed", title: "No puzzle could be loaded", detail: sentence(error) }
+    : { tone: "show", title: "Loading a puzzle…", detail: "" };
+  const icon = ICONS[tone];
+  const mover = state && (tone === "watch" ? other(state.solver) : state.solver);
   return (
-    <>
-      <div className="row">
-        {!done && (
-          <button aria-disabled={showing || state.hint === 2} aria-describedby={warn ? "pz-warn" : undefined} onClick={() => dispatch({ type: "hint" })}>
-            {state.hint === 0 ? "Hint" : "Show the move"}
-          </button>
-        )}
-        <button
-          key="second"
-          aria-disabled={showing}
-          aria-describedby={warn ? "pz-warn" : undefined}
-          onClick={() => dispatch({ type: done ? "retry" : "solution" })}
-        >
-          {done ? "Try again" : "Show solution"}
-        </button>
-        <button key="next" className={done ? "primary" : undefined} onClick={onNext}>Next puzzle</button>
+    <div className="pz-verdict" data-tone={tone} aria-busy={busy}>
+      {icon ? <span className="pz-tile"><Icon name={icon} /></span> : (
+        <span className={"pz-tile pz-king theme-" + theme}><img src={pieceImage(mover === "black" ? "bk" : "wk")} alt="" draggable={false} /></span>
+      )}
+      <div className="pz-words" role="status">
+        {/* New elements each time, so that a repeated message is announced again. */}
+        <p key={`t${state?.key}-${state?.sync}`} className="pz-title">{title}</p>
+        <p key={`d${state?.key}-${state?.sync}`}>{detail}</p>
       </div>
-      {warn && <p id="pz-warn" className="muted pz-small">A hint, the solution or a wrong move makes the puzzle count as failed.</p>}
-    </>
+      <p className="pz-rating num">
+        <span className="muted">Your rating</span>
+        <strong>{rating ?? "–"}</strong>{" "}
+        <span role="status">{change !== null && <b className={change < 0 ? "pz-down" : change > 0 ? "pz-up" : "muted"}>{signed(change)}</b>}</span>
+      </p>
+    </div>
   );
 }
 
-function Finished({ state, sans, dispatch }: Part & { sans: string[] }) {
-  const { puzzle, view, line } = state;
-  const go = (ply: number) => dispatch({ type: "view", ply });
-  const listed = useMemo(() => replay(puzzle.fen, puzzle.moves).sans, [puzzle]);
-  const last = listed[listed.length - 1];
+interface Part { state: PuzzleState | null; dispatch: Dispatch<Action> }
+
+/** Three places that stay put: at the end the first two change their meaning, and the third one is always the next puzzle. */
+function Actions({ state, dispatch, stuck, onNext, onAnalyse }: Part & { stuck: boolean; onNext: () => void; onAnalyse: () => void }) {
+  const row = useRef<HTMLDivElement>(null);
+  const next = useRef<HTMLButtonElement>(null);
+  const done = state?.phase === "done";
+  const warned = state && !done && state.result === null ? "pz-note" : undefined;
+
+  // The focus goes on to the next puzzle, not to what has just taken the place of "Hint" or "Show solution".
+  useEffect(() => {
+    if (done && row.current!.contains(document.activeElement)) next.current!.focus();
+  }, [done]);
+
+  /** The solution plays itself to its end, and there "Hint" and "Show solution" become something else. */
+  const lateClick = useLateClicks(done);
+
+  // aria-disabled instead of disabled: a disabled button would drop the keyboard focus.
   return (
-    <div className="pz-finished">
-      <h3>Solution</h3>
-      <ol className="pz-moves">
-        {moveLabels(puzzle.fen, sans).map((m) => (
+    <div className="pz-actions" ref={row} onClickCapture={(e) => { if (done && !next.current!.contains(e.target as Node)) lateClick(e); }}>
+      {done ? (
+        <button title="Look at this puzzle with the engine" onClick={onAnalyse}>Analyse</button>
+      ) : (
+        <button
+          aria-disabled={!state || state.phase === "show" || state.hint === 2}
+          aria-describedby={warned}
+          title={state?.hint ? "Show where the piece goes (H)" : "Show which piece to move (H)"}
+          onClick={() => dispatch({ type: "hint" })}
+        >
+          {state?.hint ? "Show move" : "Hint"}
+        </button>
+      )}
+      <button
+        aria-disabled={!state || state.phase === "show"}
+        aria-describedby={warned}
+        title={done ? "Play it again. The first result stays." : undefined}
+        onClick={() => dispatch({ type: done ? "retry" : "solution" })}
+      >
+        {done ? "Try again" : "Show solution"}
+      </button>
+      <button
+        ref={next}
+        className={done || stuck ? "primary" : undefined}
+        title={done ? "Next puzzle (Enter)" : warned && "Leave this one. It does not count."}
+        onClick={onNext}
+      >
+        {stuck ? "Load again" : "Next puzzle"}
+      </button>
+    </div>
+  );
+}
+
+/** What counts as failed; at the end, what the puzzle was about. */
+function Note({ state, problem }: { state: PuzzleState | null; problem: string }) {
+  const { rating, themes } = state?.puzzle ?? { rating: 0, themes: [] };
+  return (
+    <div className="pz-note">
+      {problem ? <p className="pz-problem" role="alert">{sentence(problem)}</p>
+        : state?.phase === "done" ? (
+          <p>
+            <span className="muted">Puzzle rating</span> <span className="num pz-rated">{rating}</span>{" "}
+            {themes.length > 0 && <><span className="muted">Themes</span> {themes.map(themeName).join(", ")}</>}
+          </p>
+        ) : (
+          <p id="pz-note" className="muted">
+            {state?.practice ? "This time it does not count." : "A hint, the solution or a wrong move counts as failed."}
+          </p>
+        )}
+    </div>
+  );
+}
+
+/** The moves so far; at the end, the solution to look through. */
+function Moves({ state, sans, dispatch }: Part & { sans: string[] }) {
+  const list = useRef<HTMLOListElement>(null);
+  const done = state?.phase === "done";
+  const view = state?.view ?? 0;
+  const go = (ply: number) => dispatch({ type: "view", ply });
+
+  // A long line scrolls inside its own box.
+  useEffect(() => {
+    const box = list.current!;
+    const item = box.querySelector<HTMLElement>("[aria-current]");
+    box.scrollTop = item ? item.offsetTop + item.offsetHeight - box.clientHeight : 0;
+  }, [view, sans.length]);
+
+  const step = (label: string, icon: IconName, to: number, off: boolean) => (
+    <button className="icon-button" aria-label={label} title={label} aria-disabled={off} onClick={() => go(to)}><Icon name={icon} /></button>
+  );
+  return (
+    <section className="pz-moves" aria-label={done ? "Solution" : "Moves"}>
+      <header>
+        <h3>{done ? "Solution" : "Moves"}</h3>
+        {done && (
+          <>
+            {step("Previous move (Left)", "previous", view - 1, view === 0)}
+            {step("Next move (Right)", "next", view + 1, view === sans.length)}
+          </>
+        )}
+      </header>
+      <ol ref={list}>
+        {state && moveLabels(state.puzzle.fen, sans).map((m) => (
           <li key={m.ply}>
             {m.number && <span className="muted num">{m.number}</span>}
-            <button aria-current={view === m.ply ? "step" : undefined} onClick={() => go(m.ply)}>{m.san}</button>
+            {done
+              ? <button aria-current={view === m.ply ? "step" : undefined} onClick={() => go(m.ply)}>{m.san}</button>
+              : <span className="pz-played" aria-current={view === m.ply ? "step" : undefined}>{m.san}</span>}
           </li>
         ))}
       </ol>
-      {otherMate(state) && <p className="muted pz-small">Your move is checkmate too. The listed one was {last}.</p>}
-      <div className="row">
-        <button aria-disabled={view === 0} onClick={() => go(view - 1)}>Previous move</button>
-        <button aria-disabled={view === line.length} onClick={() => go(view + 1)}>Next move</button>
-      </div>
-      <p className="pz-small">
-        <span className="muted">Puzzle rating</span> <span className="num">{puzzle.rating}</span>
-        {puzzle.themes.length > 0 && (
-          <>
-            <br />
-            <span className="muted">Themes</span> {puzzle.themes.map(themeName).join(", ")}
-          </>
-        )}
-      </p>
-    </div>
-  );
-}
-
-function Progress({ stats, change }: { stats: PuzzleStats | null; change: number | null }) {
-  const cell = (label: string, value: number | undefined) => (
-    <div><dt>{label}</dt><dd className="num">{value ?? "–"}</dd></div>
-  );
-  return (
-    <section className="panel pz-stats" aria-label="Your progress">
-      <p className="pz-rating">
-        <span className="muted">Your rating</span>
-        <strong className="num">{stats?.rating ?? "–"}</strong>
-        <span role="status" className="num">
-          {change !== null && <span className={change < 0 ? "pz-down" : "pz-up"}>{signed(change)}</span>}
-        </span>
-      </p>
-      <dl>
-        {cell("Solved", stats?.solved)}
-        {cell("Failed", stats?.failed)}
-        {cell("Streak", stats?.streak)}
-        {cell("Best streak", stats?.bestStreak)}
-      </dl>
     </section>
   );
 }
@@ -210,17 +284,23 @@ function useSounds(state: PuzzleState | null, sans: string[] | undefined, prefs:
   }, [state, sans]);
 }
 
-function useArrowKeys(on: boolean, view: number, dispatch: (a: Action) => void) {
+/** The keys promised in shared/Shortcuts.tsx. */
+function useKeys(active: boolean, state: PuzzleState | null, dispatch: Dispatch<Action>, onNext: () => void) {
   useEffect(() => {
-    if (!on) return;
+    if (!active || !state) return;
     const press = (e: KeyboardEvent) => {
-      const step = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
-      if (!step || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
-      if (e.target instanceof Element && e.target.closest("input, select, textarea, [contenteditable]")) return;
+      if (!plainKey(e)) return;
+      const done = state.phase === "done";
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (step && done) dispatch({ type: "view", ply: state.view + step });
+      else if (e.repeat) return;
+      else if (e.key.toLowerCase() === "h" && !done) dispatch({ type: "hint" });
+      // On a button, Enter presses the button.
+      else if (e.key === "Enter" && done && !(e.target instanceof Element && e.target.closest("button, a"))) onNext();
+      else return;
       e.preventDefault();
-      dispatch({ type: "view", ply: view + step });
     };
     window.addEventListener("keydown", press);
     return () => window.removeEventListener("keydown", press);
-  }, [on, view, dispatch]);
+  });
 }

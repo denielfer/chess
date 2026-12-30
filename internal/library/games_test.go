@@ -61,7 +61,7 @@ func TestSaveAndUpdateGame(t *testing.T) {
 		t.Error("an update changed the game's date")
 	}
 	want := []model.GameSummary{{ID: g.ID, White: "You", Black: "Novice", PlayerColor: "white", Result: "1-0",
-		Reason: "checkmate", PlayedAt: playedAt, MoveCount: 3, Reviewed: true}}
+		Reason: "checkmate", PlayedAt: playedAt, PresetID: "novice", MoveCount: 3, Reviewed: true}}
 	for _, v := range []*Service{s, open(t, dir)} {
 		if got, err := v.GetGame(g.ID); err != nil || !reflect.DeepEqual(got, g) {
 			t.Errorf("got %+v, %v; want %+v", got, err, g)
@@ -295,5 +295,49 @@ func TestThousandsOfGames(t *testing.T) {
 	t.Logf("first list %v, later ones %v", first, again)
 	if again > 200*time.Millisecond {
 		t.Errorf("listing from memory took %v", again)
+	}
+}
+
+func TestSummaryTellsOpponentAndAccuracy(t *testing.T) {
+	g := model.Game{
+		Result: "1-0", PresetID: "casual", Moves: []string{"e2e4", "e7e5"},
+		Review: &model.GameReview{
+			Positions: make([]model.PositionEval, 3), Moves: make([]model.MoveReview, 2), WhiteAccuracy: 91.5, BlackAccuracy: 74,
+		},
+	}
+	if s := newEntry(g).summary; s.PresetID != "casual" || !s.Reviewed || s.WhiteAccuracy != 91.5 || s.BlackAccuracy != 74 {
+		t.Errorf("summary = %+v", s)
+	}
+	// A side that has not moved has none, whatever the review says.
+	g.Moves = g.Moves[:1]
+	if s := newEntry(g).summary; s.WhiteAccuracy != 91.5 || s.BlackAccuracy != -1 {
+		t.Errorf("after White's only move: %v / %v", s.WhiteAccuracy, s.BlackAccuracy)
+	}
+	g.StartFEN = "4k3/8/8/8/8/8/8/4K2R b - - 0 1"
+	if s := newEntry(g).summary; s.WhiteAccuracy != -1 || s.BlackAccuracy != 74 {
+		t.Errorf("after Black's only move: %v / %v", s.WhiteAccuracy, s.BlackAccuracy)
+	}
+	g.Review = nil
+	if s := newEntry(g).summary; s.Reviewed || s.WhiteAccuracy != 0 {
+		t.Errorf("summary without a review = %+v", s)
+	}
+}
+
+func TestSaveAfterTheFolderWentAway(t *testing.T) {
+	t.Parallel()
+	dir := tempDir(t)
+	s := open(t, dir)
+	if _, err := s.SaveGame(sampleGame()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	g, err := s.SaveGame(sampleGame())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := open(t, dir).GetGame(g.ID); err != nil {
+		t.Errorf("the game is not there after a restart: %v", err)
 	}
 }

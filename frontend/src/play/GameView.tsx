@@ -1,14 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type Dispatch } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode } from "react";
 import type { Settings } from "../api";
 import { Board } from "../shared/Board";
 import { EvalBar } from "../shared/EvalBar";
-import { Icon } from "../shared/Icon";
+import { Icon, type IconName } from "../shared/Icon";
+import { plainKey } from "../shared/keys";
 import { play } from "../shared/sound";
 import { useLive } from "../shared/useLive";
+import { useOpening } from "../shared/useOpening";
 import { other, type Color } from "../shared/chess";
+import { AfterGame } from "./AfterGame";
 import { clockText, lowTimeMs, remaining, type Clock } from "./clock";
 import { Confirm } from "./Confirm";
-import { endText, engineToMove, movesOf, takeBackTo, type Action, type Game } from "./game";
+import { endText, engineToMove, movesOf, outcomeOf, takeBackTo, type Action, type Game, type Outcome } from "./game";
+import { mannerOf } from "./opponents";
+import { Problem } from "./Problem";
+import { timeLabel } from "./setup";
 import { material, moveRows, type Material, type PieceLetter } from "./view";
 
 interface Props {
@@ -21,18 +27,21 @@ interface Props {
   onAnalyse?: () => void;
   onRematch: () => void;
   onToggleEval: () => void;
-  notice?: React.ReactNode;
+  notice?: ReactNode;
 }
+
+const SIDE: Record<Color, string> = { white: "White", black: "Black" };
 
 export function GameView({ game, syncKey, settings, active, dispatch, onAnalyse, onRematch, onToggleEval, notice }: Props) {
   const [flipped, setFlipped] = useState(false);
-  const { config, pos, end, view } = game;
+  const { config, pos, end, view, engineError } = game;
   const me = config.playerColor;
   const moves = useMemo(() => movesOf(game), [game.plies]);
   const shown = view ?? moves.length;
   const bottom = flipped ? other(me) : me;
   const taken = useMemo(() => material(pos.fens, moves, shown), [pos, moves, shown]);
   const thinking = engineToMove(game);
+  const opening = useOpening(config.startFen, moves);
 
   // Rests while the opponent thinks, so that it never takes processor time from them.
   const over = shown === moves.length ? pos.over : null;
@@ -41,141 +50,172 @@ export function GameView({ game, syncKey, settings, active, dispatch, onAnalyse,
     startFen: config.startFen, moves: moves.slice(0, shown), multiPv: 1, depth: 22, moveTimeMs: 1000,
   });
   const look = (ply: number) => dispatch({ type: "look", ply });
+  const flip = () => setFlipped((f) => !f);
 
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
-      if (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]")) return;
+      if (!plainKey(e)) return;
       const to = { ArrowLeft: shown - 1, ArrowRight: shown + 1, Home: 0, End: moves.length }[e.key];
-      if (to === undefined) return;
+      if (to !== undefined) look(to);
+      else if (e.key.toLowerCase() === "f") flip();
+      else return;
       e.preventDefault();
-      dispatch({ type: "look", ply: to });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [active, shown, moves.length, dispatch]);
 
-  const bar = (color: Color) => (
-    <div className="play-bar">
-      <span className="play-name" title={color === me ? undefined : config.preset.description || undefined}>
-        {color === me ? settings.playerName.trim() || "You" : config.preset.name}
-      </span>
-      <Taken material={taken} color={color} />
-      <span className="play-turn">
-        {!end && pos.turn === color && (color === me ? "to move" : thinking ? "thinking…" : "paused")}
-      </span>
-      {game.clock && <ClockFace clock={game.clock} color={color} />}
-    </div>
+  const bar = (color: Color) => {
+    const name = color === me ? settings.playerName.trim() || "You" : config.preset.name;
+    return (
+      <div className="play-bar">
+        <span className={"play-dot " + color} role="img" aria-label={SIDE[color]} title={SIDE[color]} />
+        <span className="play-name" title={color === me ? name : [name, mannerOf(config.preset)].filter(Boolean).join(": ")}>{name}</span>
+        <Taken material={taken} color={color} />
+        <span className="play-turn">
+          {!end && pos.turn === color && (color === me ? "to move" : thinking ? "thinking…" : "paused")}
+        </span>
+        {game.clock && <ClockFace clock={game.clock} color={color} />}
+      </div>
+    );
+  };
+  const step = (icon: IconName, name: string, key: string, ply: number, off: boolean) => (
+    <button type="button" className={"play-" + icon} aria-label={name} title={`${name} (${key})`} aria-disabled={off} onClick={() => look(ply)}>
+      <Icon name={icon} />
+    </button>
   );
 
   return (
-    <div className="play-game" data-eval={settings.showEvalBar || undefined}>
+    <div className="play-game">
       <div className="play-table">
         {bar(other(bottom))}
-        <div className="play-board">
-          {settings.showEvalBar && (
-            <EvalBar score={update?.lines?.[0]?.score ?? null} result={over?.result} orientation={bottom} />
-          )}
-          <Board
-            fen={pos.fens[shown]}
-            orientation={bottom}
-            movable={end || view !== null ? null : me}
-            lastMove={moves[shown - 1]}
-            premoves={settings.premoves}
-            autoQueen={settings.autoQueen}
-            coordinates={settings.showCoordinates}
-            showLegal={settings.showLegalMoves}
-            theme={settings.boardTheme}
-            syncKey={syncKey}
-            onMove={(uci) => dispatch({ type: "playerMove", uci, now: performance.now() })}
-            onPremove={() => play("tick", settings)}
-          />
-        </div>
+        {settings.showEvalBar && (
+          <EvalBar score={update?.lines?.[0]?.score ?? null} result={over?.result} orientation={bottom} />
+        )}
+        <Board
+          fen={pos.fens[shown]}
+          orientation={bottom}
+          movable={end || view !== null ? null : me}
+          lastMove={moves[shown - 1]}
+          premoves={settings.premoves}
+          autoQueen={settings.autoQueen}
+          coordinates={settings.showCoordinates}
+          showLegal={settings.showLegalMoves}
+          theme={settings.boardTheme}
+          syncKey={syncKey}
+          onMove={(uci) => dispatch({ type: "playerMove", uci, now: performance.now() })}
+          onPremove={() => play("tick", settings)}
+        />
         {bar(bottom)}
       </div>
 
       <section className="panel play-side" aria-label="Game">
-        <Status game={game} thinking={thinking} dispatch={dispatch} />
-        <MoveList game={game} shown={shown} onLook={look} />
-        <div className="play-nav">
-          <button type="button" aria-label="First position" disabled={shown === 0} onClick={() => look(0)}><Icon name="first" /></button>
-          <button type="button" aria-label="Previous move" disabled={shown === 0} onClick={() => look(shown - 1)}><Icon name="previous" /></button>
-          <button type="button" aria-label="Next move" disabled={view === null} onClick={() => look(shown + 1)}><Icon name="next" /></button>
-          <button type="button" aria-label="Latest position" disabled={view === null} onClick={() => look(moves.length)}><Icon name="last" /></button>
-          <button type="button" className="play-flip" aria-label="Flip board" title="Flip board" onClick={() => setFlipped(!flipped)}>
-            <Icon name="flip" />
-          </button>
+        <Status game={game} thinking={thinking} opening={opening} />
+        <MoveList game={game} shown={shown} active={active} crowded={!!engineError || !!notice} onLook={look} />
+        {engineError && (
+          <Problem text={engineError} retry="Try again" onRetry={() => dispatch({ type: "retry", now: performance.now() })} />
+        )}
+        {notice}
+        <div className="play-nav" data-back={view === null ? undefined : ""}>
+          {step("first", "First position", "Home", 0, shown === 0)}
+          {step("previous", "Previous move", "\u2190", shown - 1, shown === 0)}
+          {step("next", "Next move", "\u2192", shown + 1, view === null)}
+          {step("last", "Latest position", "End", moves.length, view === null)}
+          <button type="button" aria-label="Flip the board" title="Flip the board (F)" onClick={flip}><Icon name="flip" /></button>
           <button
             type="button" className="play-eval" aria-pressed={settings.showEvalBar}
             title="Show who stands better, beside the board" onClick={onToggleEval}
           >
-            Eval bar
+            <Icon name="bar" /><span>Eval bar</span>
           </button>
         </div>
-        {notice}
         {end ? (
-          <div className="play-actions">
-            <button type="button" className="primary" onClick={onRematch}>Rematch, colours swapped</button>
-            <button type="button" disabled={!onAnalyse} onClick={onAnalyse}>Analyse</button>
-            <button type="button" onClick={() => dispatch({ type: "close" })}>New game</button>
-          </div>
+          <AfterGame className="play-actions play-buttons">
+            <button type="button" className="primary with-icon" onClick={onRematch}><Icon name="again" />Rematch, colours swapped</button>
+            <button type="button" className="with-icon" disabled={!onAnalyse} onClick={onAnalyse}><Icon name="analysis" />Analyse</button>
+            <button type="button" className="with-icon" onClick={() => dispatch({ type: "close" })}><Icon name="plus" />New game</button>
+          </AfterGame>
         ) : (
-          <div className="play-actions">
-            <button
-              type="button" className="play-takeback" disabled={takeBackTo(game) < 0}
-              onClick={() => dispatch({ type: "takeBack", now: performance.now() })}
-            >
-              <Icon name="undo" /> Take back
-            </button>
-            <button type="button" onClick={() => dispatch({ type: "offerDraw", now: performance.now() })}>Offer draw</button>
-            <Confirm
-              label="Resign" question="Resign this game?" yes="Resign" no="Keep playing"
-              onYes={() => dispatch({ type: "resign", now: performance.now() })}
-            />
-            <Confirm
-              label="New game" question="Leave this game? It will not be saved." yes="Leave" no="Keep playing"
-              onYes={() => dispatch({ type: "close" })}
-            />
-          </div>
+          <Confirm className="play-actions">
+            {(ask) => (
+              <>
+                <button
+                  type="button" className="with-icon" aria-disabled={takeBackTo(game) < 0}
+                  onClick={() => dispatch({ type: "takeBack", now: performance.now() })}
+                >
+                  <Icon name="undo" />Take back
+                </button>
+                <button type="button" className="with-icon" onClick={() => dispatch({ type: "offerDraw", now: performance.now() })}>
+                  <Icon name="equals" />Offer draw
+                </button>
+                <button
+                  type="button" className="with-icon"
+                  onClick={() => ask({
+                    text: "Resign this game?", yes: "Resign", no: "Keep playing",
+                    onYes: () => dispatch({ type: "resign", now: performance.now() }),
+                  })}
+                >
+                  <Icon name="flag" />Resign
+                </button>
+                <button
+                  type="button" className="with-icon"
+                  onClick={() => ask({
+                    text: "Leave this game? It will not be saved.", yes: "Leave", no: "Keep playing",
+                    onYes: () => dispatch({ type: "close" }),
+                  })}
+                >
+                  <Icon name="plus" />New game
+                </button>
+              </>
+            )}
+          </Confirm>
         )}
       </section>
     </div>
   );
 }
 
-function Status({ game, thinking, dispatch }: { game: Game; thinking: boolean; dispatch: Dispatch<Action> }) {
-  const { end, view, engineError, notice, pos, config } = game;
-  if (engineError) {
-    return (
-      <div className="play-status" role="alert">
-        <h2>The engine did not move</h2>
-        <p className="play-error">{engineError}</p>
-        <div className="row">
-          <button type="button" className="primary" onClick={() => dispatch({ type: "retry", now: performance.now() })}>
-            Retry
-          </button>
-          {game.clock && <span className="muted">The clock is paused.</span>}
-        </div>
-      </div>
-    );
-  }
+const MARK: Record<Outcome, IconName> = { won: "check", drawn: "equals", lost: "cross" };
+
+/** Three lines that are always there, one for each thing it tells. */
+function Status({ game, thinking, opening }: { game: Game; thinking: boolean; opening: string }) {
+  const { end, view, engineError, notice, pos, config, plies } = game;
+  const outcome = end && outcomeOf(end.result, config.playerColor);
   const over = end && endText(end, config.playerColor, config.preset.name);
-  const title = over ? over.title : thinking ? `${config.preset.name} is thinking` : "Your move";
-  const detail = over
-    ? over.detail
-    : view !== null
-      ? "You are looking back. The game goes on."
-      : notice || (pos.check ? "Check." : "");
+  const count = Math.ceil(plies.length / 2);
+  const detail =
+    over ? over.detail
+    : view !== null ? notice || "Looking back. The game goes on."
+    : engineError && game.clock ? "The clock is paused."
+    : notice || (pos.check ? "Check." : `You play ${SIDE[config.playerColor]}, ${timeLabel(config.timeControl)}.`);
   return (
-    <div className="play-status" role="status">
-      <h2>{title}</h2>
-      <p className="muted">{detail}</p>
+    <div className="play-status" role="status" data-outcome={outcome ?? undefined}>
+      <h2>
+        {outcome && <span className="play-mark"><Icon name={MARK[outcome]} /></span>}
+        {over ? over.title
+        : engineError ? "The engine did not move"
+        : thinking ? <><span className="play-who">{config.preset.name}</span> is thinking</>
+        : "Your move"}
+        {over && <span className="play-count num">{count} {count === 1 ? "move" : "moves"}</span>}
+      </h2>
+      <p title={detail}>{detail}</p>
+      <p title={opening}>{opening}</p>
     </div>
   );
 }
 
-function MoveList({ game, shown, onLook }: { game: Game; shown: number; onLook: (ply: number) => void }) {
+interface MoveListProps {
+  game: Game;
+  shown: number;
+  /** On the screen. A hidden list cannot scroll. */
+  active: boolean;
+  /** Something below takes a part of its room. */
+  crowded: boolean;
+  onLook: (ply: number) => void;
+}
+
+function MoveList({ game, shown, active, crowded, onLook }: MoveListProps) {
   const rows = useMemo(() => moveRows(game.pos.fens[0], game.pos.sans), [game.pos]);
   const box = useRef<HTMLDivElement>(null);
 
@@ -189,12 +229,12 @@ function MoveList({ game, shown, onLook }: { game: Game; shown: number; onLook: 
     else if (current.offsetTop + current.offsetHeight > list.scrollTop + list.clientHeight) {
       list.scrollTop = current.offsetTop + current.offsetHeight - list.clientHeight;
     }
-  }, [shown, rows]);
+  }, [shown, rows, active, crowded]);
 
   const cell = (m: { san: string; ply: number } | null, missing: string) =>
     m ? (
       <button
-        type="button" aria-current={m.ply === shown ? "true" : undefined} tabIndex={m.ply === shown ? 0 : -1}
+        type="button" aria-current={m.ply === shown ? "true" : undefined} tabIndex={m.ply === (shown || 1) ? 0 : -1}
         onClick={() => onLook(m.ply)}
       >
         {m.san}

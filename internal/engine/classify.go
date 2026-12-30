@@ -94,22 +94,32 @@ func boardsOf(pos position) ([]rules.Board, []rules.Move) {
 	return boards, moves
 }
 
+// bookLine follows the opening book from the first move on: how many moves are in it, and the
+// name of the last position that has one.
+func bookLine(boards []rules.Board) (name string, plies int) {
+	for i := 1; i < len(boards); i++ {
+		n, known := rules.Opening(boards[i])
+		if !known {
+			break
+		}
+		plies = i
+		if n != "" {
+			name = n
+		}
+	}
+	return name, plies
+}
+
 // gather finds the facts that need no engine, and the name of the opening.
 func gather(boards []rules.Board, moves []rules.Move, seconds []*model.Score) ([]facts, string) {
 	out := make([]facts, len(moves))
-	opening, inBook := "", true
+	opening, bookPlies := bookLine(boards)
 	for i, m := range moves {
 		f := &out[i]
 		f.second = seconds[i]
 		choices := len(boards[i].Legal())
 		f.forced = choices == 1
-		name, known := rules.Opening(boards[i+1])
-		if inBook = inBook && known; inBook {
-			f.book = true
-			if name != "" {
-				opening = name
-			}
-		}
+		f.book = i < bookPlies
 		takesBack := i > 0 && m.To == moves[i-1].To && boards[i-1].Captures(moves[i-1]) > 0
 		f.obvious = takesBack || choices <= fewChoices || boards[i].Wins(m) >= sacrificeFrom || len(boards[i+1].Legal()) == 0
 	}
@@ -127,7 +137,12 @@ func (s *Service) sacrifices(ctx context.Context, pos position, boards []rules.B
 		if f.book || f.forced || after < soundFrom || !best && before-after >= lossExcellent {
 			continue
 		}
-		if f.second != nil && best && chance(*f.second, white) >= alreadyWon {
+		// Another move that wins as well: the second best one, or the best if this is not it.
+		other := f.second
+		if !best {
+			other = &evals[i].Score
+		}
+		if other != nil && chance(*other, white) >= alreadyWon {
 			continue
 		}
 		taking, gain := boards[i+1].Offer()
@@ -143,7 +158,8 @@ func (s *Service) sacrifices(ctx context.Context, pos position, boards []rules.B
 		if err != nil {
 			return err
 		}
-		f.sacrifice = staysDown(boards[i], boards[i+1].Play(taking), e, white)
+		// Material that every move loses is not given up, unless losing it mates.
+		f.sacrifice = staysDown(boards[i], boards[i+1].Play(taking), e, white) && (e.Score.Mate != 0 || boards[i].Keeps(sacrificeFrom))
 	}
 	return nil
 }
@@ -178,4 +194,16 @@ func chance(s model.Score, white bool) float64 {
 		return winPercent(s)
 	}
 	return 100 - winPercent(s)
+}
+
+// repeated reports whether the last position came up for the third time.
+func repeated(boards []rules.Board) bool {
+	name := func(b rules.Board) string { return b.Key() + b.Passant() }
+	last, times := name(boards[len(boards)-1]), 0
+	for _, b := range boards {
+		if name(b) == last {
+			times++
+		}
+	}
+	return times >= 3
 }

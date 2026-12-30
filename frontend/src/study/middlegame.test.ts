@@ -3,7 +3,8 @@ import type { GameReview, MoveReview } from "../api";
 import { startProblem } from "../play/game";
 import { isLegal, other, replay, turnOf } from "../shared/chess";
 import {
-  edgeOf, endPasses, ENOUGH, MODES, nextTask, openingPool, ownMoves, parseProgress, pass, reportOf, see, surplus, taskAfter, taskIds, taskOf, type Progress, type Task,
+  balanceOf, edgeOf, endPasses, ENOUGH, MODES, nextTask, openingPool, ownMoves, parseProgress, pass, reportOf, see, surplus, taskAfter, taskIds, taskOf,
+  type Progress, type Task,
 } from "./middlegame";
 import { POSITIONS } from "./positions";
 
@@ -53,6 +54,18 @@ describe("what the better side has", () => {
     ["N7", "pp6", "piece"], ["RP6", "pppp4", "piece"], ["BNP5", "rpp5", "minors"], ["QP6", "rnp5", "queen"], ["R7", "bn6", "activity"],
   ])("%s against %s: %s", (white, black, edge) => {
     expect(edgeOf(board(white, black), "white")).toBe(edge);
+  });
+  it.each([
+    ["PP6", "pp6", 0, "Material is level."],
+    ["NPP5", "8", 5, "You have a knight and two pawns more."],
+    ["QRB5", "qrbb4", -3, "Your opponent has a bishop more."],
+    ["RP6", "bnp5", -1, "You have a rook for a bishop and a knight."],
+    ["RBN5", "qp6", 1, "You have a rook, a bishop and a knight for a queen and a pawn."],
+  ])("%s against %s is told as %d: %s", (white, black, lead, text) => {
+    expect(balanceOf(board(white, black), "white")).toMatchObject({ lead, text });
+    const theirs = balanceOf(board(white, black), "black");
+    expect(theirs.lead + lead).toBe(0);
+    expect(theirs.theirs).toEqual(balanceOf(board(white, black), "white").mine);
   });
 });
 
