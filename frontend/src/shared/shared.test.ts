@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fromPgn, isLegal, isPromotion, legalDests, lineToSan, normaliseCastle, pgnDate, replay, START_FEN, toPgn } from "./chess";
+import { fenAfter, fromPgn, isLegal, isPromotion, legalDests, lineToSan, normaliseCastle, pgnDate, replay, START_FEN, toPgn } from "./chess";
 import { scoreText, whiteWin } from "./score";
 
 const CASTLE = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1";
@@ -28,6 +28,20 @@ describe("chess helpers", () => {
     expect(isPromotion("8/P6k/8/8/8/8/8/K7 w - - 0 1", "a7", "a8")).toBe(true);
     expect(isLegal(START_FEN, "e2e4")).toBe(true);
     expect(isLegal(START_FEN, "e2e5")).toBe(false);
+  });
+  it("foresees the very position that a move leads to", () => {
+    // A conditional premove is played when the two are the same text.
+    for (const fen of [
+      START_FEN, CASTLE, "r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 3 7",
+      "4k3/8/8/8/2pP4/8/8/4K3 b - d3 0 1", "4k3/3p4/8/4P3/8/8/8/4K3 b - - 0 1", "1r2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+    ]) {
+      for (const [from, all] of legalDests(fen)) {
+        for (const to of all) {
+          const uci = normaliseCastle(fen, from, to) + (isPromotion(fen, from, to) ? "q" : "");
+          expect(fenAfter(fen, from, to)).toBe(replay(fen, [uci]).fens[1]);
+        }
+      }
+    }
   });
   it("round-trips PGN, also from a custom position", () => {
     for (const [startFen, moves] of [["", ["e2e4", "e7e5", "g1f3"]], ["8/P6k/8/8/8/8/8/K7 w - - 0 1", ["a7a8n"]]] as const) {

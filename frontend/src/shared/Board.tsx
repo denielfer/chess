@@ -3,7 +3,7 @@ import { Chess } from "chess.js";
 import { Arrows, type Mark } from "./Arrows";
 import { cell, colorOf, coords, placement, premoveTargets, squareAt, track, type Piece } from "./boardModel";
 import type { TipHandlers } from "./Tip";
-import { isPromotion, legalDests, normaliseCastle, turnOf, type Color } from "./chess";
+import { fenAfter, isPromotion, legalDests, normaliseCastle, turnOf, type Color } from "./chess";
 import { pieceImage, type PieceCode } from "./pieces";
 
 export type { Mark };
@@ -15,7 +15,10 @@ export interface BoardProps {
   movable: Color | "both" | null;
   /** UCI of the move that led here, to highlight it. */
   lastMove?: string;
-  /** Allow a premove while it is the opponent's turn. */
+  /**
+   * Allow a premove while it is the opponent's turn. Moving one of their pieces first makes it
+   * conditional: it is only played as the answer to that very move.
+   */
   premoves?: boolean;
   autoQueen?: boolean;
   coordinates?: boolean;
@@ -33,6 +36,10 @@ export interface BoardProps {
   syncKey?: number;
 }
 
+/** A move the opponent may make: the position it is made in, its squares, and where it leads. */
+interface Guess { at: string; from: string; to: string; fen: string }
+/** With a guess, it is only played if the opponent makes that move. */
+interface Premove { from: string; to: string; after: Guess | null }
 interface Selection { square: string; id: number }
 interface Drag {
   pointer: number;
@@ -61,11 +68,12 @@ const place = (square: string, orientation: Color): CSSProperties => {
 const isDark = (square: string) => { const [f, r] = coords(square); return (f + r) % 2 === 0; };
 const same = (a: Mark, b: Mark) => a.orig === b.orig && a.dest === b.dest;
 
-/** The board. It fills the width of its container and stays square. It always shows `fen`. */
+/** The board. It fills the width of its container and stays square. It shows `fen`, or what a guessed move would make of it. */
 export function Board(p: BoardProps) {
   const root = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<Selection | null>(null);
-  const [premove, setPremove] = useState<[string, string] | null>(null);
+  const [premove, setPremove] = useState<Premove | null>(null);
+  const [guessed, setGuessed] = useState<Guess | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [promo, setPromo] = useState<{ from: string; to: string } | null>(null);
   const [drawn, setDrawn] = useState<Mark[]>([]);
@@ -73,24 +81,29 @@ export function Board(p: BoardProps) {
   const drag = useRef<Drag | null>(null);
   const [dragging, setDragging] = useState<{ id: number; x: number; y: number } | null>(null);
 
-  const turn = turnOf(p.fen);
-  const mine = p.movable === "both" || p.movable === turn;
+  const mine = p.movable === "both" || p.movable === turnOf(p.fen);
   const premoving = !!p.premoves && !mine && p.movable !== null;
-  const board = useMemo(() => placement(p.fen), [p.fen]);
+  // While the answer to a guessed move is being chosen, the board shows that move as made.
+  const guess = premoving && guessed?.at === p.fen ? guessed : null;
+  const fen = guess?.fen ?? p.fen;
+  const turn = turnOf(fen);
+  const board = useMemo(() => placement(fen), [fen]);
   const tracked = useRef<Piece[]>([]);
   const pieces = useMemo(() => (tracked.current = track(tracked.current, board)), [board]);
-  const dests = useMemo(() => (mine ? legalDests(p.fen) : new Map<string, string[]>()), [p.fen, mine]);
+  const dests = useMemo(() => (mine || premoving ? legalDests(fen) : new Map<string, string[]>()), [fen, mine, premoving]);
   const checked = useMemo(() => {
-    if (!new Chess(p.fen).inCheck()) return null;
+    if (!new Chess(fen).inCheck()) return null;
     return pieces.find((x) => x.code === (turn === "white" ? "wk" : "bk"))?.square ?? null;
-  }, [p.fen, pieces, turn]);
+  }, [fen, pieces, turn]);
 
   const canMove = (code: PieceCode | undefined) =>
-    !!code && (mine ? colorOf(code) === turn : premoving && colorOf(code) === p.movable);
+    !!code && (mine ? colorOf(code) === turn : premoving && (!guess || colorOf(code) === p.movable));
   // A piece that was captured or moved away meanwhile is no longer selected.
   const holds = (s: Selection | null) => !!s && canMove(board.get(s.square)) && pieces.some((x) => x.id === s.id && x.square === s.square);
   const active = holds(selected) ? selected : null;
-  const targetsOf = (square: string) => (mine ? dests.get(square) : premoveTargets(board, square)) ?? NONE;
+  // Only a plain premove has to do without the rules: the position it will be played in is not known.
+  const toMove = (square: string) => { const code = board.get(square); return !!code && colorOf(code) === turn; };
+  const targetsOf = (square: string) => (toMove(square) ? dests.get(square) : premoveTargets(board, square)) ?? NONE;
   const targets = active ? targetsOf(active.square) : NONE;
 
   const play = (from: string, to: string, queen: boolean) => {
@@ -102,8 +115,10 @@ export function Board(p: BoardProps) {
     setSelected(null);
     setOver(null);
     if (mine) play(from, to, !!p.autoQueen);
+    else if (!guess && toMove(from)) setGuessed({ at: p.fen, from, to, fen: fenAfter(p.fen, from, to) });
     else {
-      setPremove([from, to]);
+      setPremove({ from, to, after: guess });
+      setGuessed(null);
       p.onPremove?.();
     }
   };
@@ -121,13 +136,16 @@ export function Board(p: BoardProps) {
     letGo();
     waiting.current = null;
     setPremove(null);
+    setGuessed(null);
     setPromo(null);
   }, [p.syncKey]);
 
-  // A new position: a waiting premove is played if it is legal and dropped if not.
+  // A new position: a waiting premove is played if it is legal, and the opponent made the move it
+  // was meant for. If not, it is dropped.
   const wasPremoving = useRef(false);
   useEffect(() => {
     setPromo(null);
+    setGuessed(null);
     setDrawn((old) => (old.length ? [] : old));
     // What was picked up during the opponent's turn stays picked up when they move.
     if (!wasPremoving.current && !drag.current) setSelected(null);
@@ -136,7 +154,8 @@ export function Board(p: BoardProps) {
     if (!next || premoving) return;
     waiting.current = null;
     setPremove(null);
-    if (mine && dests.get(next[0])?.includes(next[1])) play(next[0], next[1], true);
+    if (next.after && next.after.fen !== p.fen) return;
+    if (mine && dests.get(next.from)?.includes(next.to)) play(next.from, next.to, true);
   }, [p.fen, p.movable, premoving]);
 
   // The piece in hand was captured, or the board became look-only.
@@ -174,9 +193,10 @@ export function Board(p: BoardProps) {
     const square = under(e);
     if (!square) return;
     if (e.button === 2) {
-      if (premove || active) {
+      if (premove || guess || active) {
         // The first right click takes back what was prepared.
         setPremove(null);
+        setGuessed(null);
         letGo();
         return;
       }
@@ -195,6 +215,7 @@ export function Board(p: BoardProps) {
     const piece = pieces.find((x) => x.square === square);
     if (!piece || !canMove(piece.code)) {
       setSelected(null);
+      if (!active) setGuessed(null);
       return;
     }
     e.preventDefault();
@@ -257,6 +278,9 @@ export function Board(p: BoardProps) {
     <div key={kind + square} className={"square " + kind} style={place(square, p.orientation)} />
   );
   const preview: Mark[] = drawing && drawing.from !== drawing.to ? [{ orig: drawing.from, dest: drawing.to, brush: drawing.brush }] : [];
+  const plan: Mark[] = premove?.after
+    ? [{ orig: premove.after.from, dest: premove.after.to, brush: "yellow" }, { orig: premove.from, dest: premove.to, brush: "blue" }]
+    : [];
   const top = (square: string) => cell(square, p.orientation)[1] === 0;
 
   return (
@@ -275,9 +299,10 @@ export function Board(p: BoardProps) {
       onDragStart={(e) => e.preventDefault()}
     >
       <svg className="squares" viewBox="0 0 8 8" aria-hidden="true"><path d={DARK} /></svg>
-      {p.lastMove && [p.lastMove.slice(0, 2), p.lastMove.slice(2, 4)].map((s) => tint(s, "last"))}
+      {!guess && p.lastMove && [p.lastMove.slice(0, 2), p.lastMove.slice(2, 4)].map((s) => tint(s, "last"))}
       {checked && tint(checked, "check")}
-      {premove && premove.map((s) => tint(s, "premove"))}
+      {guess && [guess.from, guess.to].map((s) => tint(s, "guess"))}
+      {premove && [premove.from, premove.to].map((s) => tint(s, "premove"))}
       {drawn.filter((m) => !m.dest).map((m) => tint(m.orig, "marked"))}
       {active && tint(active.square, "chosen")}
       {over && targets.includes(over) && tint(over, "over")}
@@ -316,12 +341,12 @@ export function Board(p: BoardProps) {
         })}
       </div>
 
-      {p.badge && (
+      {p.badge && !guess && (
         <div className="badge" key={p.badge.square + p.badge.title} style={place(p.badge.square, p.orientation)}>
           <img src={p.badge.image} alt={p.badge.title} draggable={false} {...p.badge.tip} />
         </div>
       )}
-      <Arrows marks={[...(p.marks ?? []), ...drawn.filter((m) => m.dest), ...preview]} orientation={p.orientation} />
+      <Arrows marks={[...(guess ? [] : p.marks ?? []), ...plan, ...drawn.filter((m) => m.dest), ...preview]} orientation={p.orientation} />
 
       {promo && (
         <div className="promo-veil" onPointerDown={(e) => { e.stopPropagation(); setPromo(null); }}>

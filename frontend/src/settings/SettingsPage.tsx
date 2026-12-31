@@ -79,7 +79,7 @@ export function SettingsPage({ settings, store, save, onStatus }: SettingsPagePr
 
         <section className="panel st-group" aria-labelledby="st-moves">
           <h3 id="st-moves">Moves</h3>
-          {check("premoves", "Allow premoves", "Set your next move while your opponent is thinking.")}
+          {check("premoves", "Allow premoves", "Set your next move while your opponent is thinking. Move one of their pieces first, and yours is only played if they make that move.")}
           {check("autoQueen", "Always promote to a queen", "Skips the choice of piece. Puzzles always let you choose.")}
         </section>
       </div>

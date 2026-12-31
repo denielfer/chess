@@ -102,6 +102,13 @@ export function normaliseCastle(fen: string, from: string, to: string): string {
   return from + to;
 }
 
+/** The position after a legal board move; a pawn that gets to the end becomes a queen. */
+export function fenAfter(fen: string, from: string, to: string): string {
+  const c = new Chess(fen);
+  push(c, normaliseCastle(fen, from, to) + (isPromotion(fen, from, to) ? "q" : ""));
+  return c.fen();
+}
+
 export function isPromotion(fen: string, from: string, to: string): boolean {
   const p = new Chess(fen).get(from as never);
   return p?.type === "p" && (to[1] === "8" || to[1] === "1");

@@ -107,6 +107,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; border: 1px soli
 .square.chosen { background: rgb(30 110 60 / .5); }
 .square.over { background: rgb(30 110 60 / .4); }
 .square.premove { background: rgb(50 80 170 / .5); }
+.square.guess { background: rgb(221 140 18 / .55); }
 .square.marked { background: rgb(214 58 46 / .68); }
 .square.check { background: radial-gradient(circle, rgb(235 20 10 / .95) 0%, rgb(225 20 10 / .7) 40%, transparent 72%); }
 .square.go { background: radial-gradient(circle, rgb(20 70 40 / .5) 22%, transparent 24%); }
