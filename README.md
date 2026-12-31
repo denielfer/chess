@@ -71,6 +71,9 @@ position of your own (FEN).
   the evaluation bar. The engine only agrees to a draw in a level game, after 20 moves.
 - **Premoves**: make your move while the engine is thinking. A premoved pawn always becomes
   a queen.
+- **Conditional premoves**: while the engine is thinking, move one of *its* pieces first and
+  then your answer: "if the pawn takes, my knight takes back". Two arrows show the plan. Your
+  move is only played if the engine makes that very move. A right click takes it back.
 
 Finished games are saved by themselves. **A game in progress is not**: closing the app
 loses it.
