@@ -4,11 +4,17 @@ import { Icon } from "../shared/Icon";
 import { Confirm } from "./Confirm";
 import { mannerOf, type Tally } from "./opponents";
 import { Problem } from "./Problem";
-import { draftOf, NEW_DRAFT, strengthText, type Draft } from "./setup";
+import { draftOf, FRIEND_ID, NAME_MAX, NEW_DRAFT, strengthText, type Draft, type Setup } from "./setup";
 
 interface Props {
   /** null while they load. */
   presets: Preset[] | null;
+  /** The second person at this computer, first in the list. */
+  friend: Preset;
+  /** Their name as typed. */
+  friendName: string;
+  turnBoard: boolean;
+  onFriend: (change: Partial<Pick<Setup, "friend" | "turnBoard">>) => void;
   error: string;
   tallies: Map<string, Tally>;
   chosen?: Preset;
@@ -21,7 +27,8 @@ interface Props {
 }
 
 /** The opponents to choose from. What is about one of them only stands below the list, always in the same place. */
-export function OpponentList({ presets, error, tallies, chosen, form, onChoose, onDraft, onDelete, onReload }: Props) {
+export function OpponentList(props: Props) {
+  const { presets, friend, friendName, turnBoard, onFriend, error, tallies, chosen, form, onChoose, onDraft, onDelete, onReload } = props;
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -36,9 +43,9 @@ export function OpponentList({ presets, error, tallies, chosen, form, onChoose, 
       </div>
       {error && <Problem text={error} retry="Reload the list" onRetry={onReload} />}
       {!presets && !error && <p className="muted">Loading opponents…</p>}
-      {presets?.length === 0 && <p className="muted">There are no opponents yet. Create one to start.</p>}
+      {presets?.length === 0 && <p className="muted">There are no computer opponents yet. Create one to play against it.</p>}
       <div ref={list} className="play-cards" role="radiogroup" aria-labelledby={id + "title"} onKeyDown={goByRow}>
-        {presets?.map((p) => (
+        {[friend, ...(presets ?? [])].map((p) => (
           <label key={p.id} className="play-card">
             <input type="radio" name={id} form={form} checked={p.id === chosen?.id} onChange={() => onChoose(p.id)} />
             <span className="play-card-name">
@@ -50,7 +57,21 @@ export function OpponentList({ presets, error, tallies, chosen, form, onChoose, 
           </label>
         ))}
       </div>
-      {chosen && (
+      {chosen?.id === FRIEND_ID && (
+        <div className="play-chosen">
+          <div className="play-friend">
+            <input
+              aria-label="Your friend's name" placeholder="Your friend's name" maxLength={NAME_MAX} spellCheck={false} form={form}
+              value={friendName} onChange={(e) => onFriend({ friend: e.target.value })}
+            />
+            <label className="play-check">
+              <input type="checkbox" checked={turnBoard} onChange={(e) => onFriend({ turnBoard: e.target.checked })} />
+              Turn the board to the player who moves
+            </label>
+          </div>
+        </div>
+      )}
+      {chosen && chosen.id !== FRIEND_ID && (
         <Confirm className="play-chosen" about={chosen.id}>
           {(ask) => {
             const strength = strengthText(chosen.strength, chosen.limit);

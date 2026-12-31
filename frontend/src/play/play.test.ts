@@ -3,13 +3,13 @@ import type { Preset, Score } from "../api";
 import { replay, START_FEN } from "../shared/chess";
 import { clockText, flagged, lowTimeMs, newClock, press, remaining, run, stop } from "./clock";
 import {
-  acceptsDraw, cleanStart, endSound, endText, engineToMove, cannotMate, initialState, moveRequest, movesOf, outcomeOf, pickColor, reducer,
+  acceptsDraw, cleanStart, endSound, endText, engineToMove, cannotMate, initialState, localEndText, moveRequest, movesOf, outcomeOf, pickColor, reducer,
   replyDelay, startProblem, takeBackTo, toRecord, type Action, type Config, type Game, type PlayState, type Reason,
 } from "./game";
 import { material, moveRows } from "./view";
 import { mannerOf, tallyOf } from "./opponents";
 import {
-  DEFAULT_SETUP, draftOf, NAME_MAX, NEW_DRAFT, parseSetup, presetOf, strengthText, timeControlOf, timeLabel, timeText, toNumber,
+  DEFAULT_SETUP, draftOf, friendOf, NAME_MAX, NEW_DRAFT, parseSetup, presetOf, strengthText, timeControlOf, timeLabel, timeText, toNumber,
 } from "./setup";
 
 const preset: Preset = {
@@ -268,6 +268,58 @@ describe("game", () => {
     expect(startProblem("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")).toMatch(/already over/);
     expect(startProblem("4k3/8/8/8/8/8/4R3/4K3 w - - 0 1")).toMatch(/in check/);
     expect(cleanStart(START_FEN)).toBe("");
+  });
+});
+
+describe("two people on this computer", () => {
+  const two = (c?: Partial<Config>) => start({ preset: friendOf(" Bia "), local: { turnBoard: false }, ...c });
+  /** 1.e4 at 5 s, e5 at 9 s, 2.Nf3 at 19 s (10 s spent), Nc6 at 22 s (3 s spent). */
+  const played = (c?: Partial<Config>) => run_(two(c), me("e2e4", 5_000), me("e7e5", 9_000), me("g1f3", 19_000), me("b8c6", 22_000));
+
+  it("lets both sides move, and never waits for the engine", () => {
+    for (const playerColor of ["white", "black"] as const) {
+      const s = played({ playerColor });
+      expect(movesOf(game(s))).toEqual(["e2e4", "e7e5", "g1f3", "b8c6"]);
+      expect(engineToMove(game(s))).toBe(false);
+      expect(engineToMove(game(reducer(s, me("f1b5", 23_000))))).toBe(false);
+      expect(game(s).clock!.left).toEqual({ white: 52_000, black: 59_000 });
+    }
+    expect(movesOf(game(reducer(two(), me("e7e5"))))).toEqual([]);
+  });
+  it("charges a fast answer for its time: there are no premoves", () => {
+    const s = run_(played(), me("f1b5", 22_050));
+    expect(game(s).clock!.left.white).toBe(53_950);
+  });
+  it("takes back one move at a time, with its clock", () => {
+    const s = reducer(played(), { type: "takeBack", now: 40_000 });
+    expect(movesOf(game(s))).toEqual(["e2e4", "e7e5", "g1f3"]);
+    expect(game(s).clock).toMatchObject({ left: { white: 52_000, black: 60_000 }, running: "black", since: 40_000 });
+    expect(takeBackTo(game(two()))).toBe(-1);
+  });
+  it("resigns for the side to move, whoever has which colour", () => {
+    for (const playerColor of ["white", "black"] as const) {
+      const s = played({ playerColor });
+      expect(game(reducer(s, { type: "resign", now: 23_000 })).end).toEqual({ result: "0-1", reason: "resignation" });
+      expect(game(run_(s, me("f1b5", 23_000), { type: "resign", now: 24_000 })).end).toEqual({ result: "1-0", reason: "resignation" });
+    }
+  });
+  it("is a draw as soon as both agree, and is lost on time by either", () => {
+    expect(game(reducer(played(), { type: "offerDraw", now: 23_000 })).end).toEqual({ result: "1/2-1/2", reason: "agreement" });
+    expect(game(reducer(played(), { type: "flag", now: 74_000 })).end).toEqual({ result: "0-1", reason: "time" });
+    expect(game(run_(played(), me("f1b5", 23_000), { type: "flag", now: 82_000 })).end).toEqual({ result: "1-0", reason: "time" });
+  });
+  it("names the colours at the end, and cheers any winner", () => {
+    expect(localEndText({ result: "1-0", reason: "checkmate" })).toEqual({ title: "White won", detail: "By checkmate." });
+    expect(localEndText({ result: "0-1", reason: "time" })).toEqual({ title: "Black won", detail: "White ran out of time." });
+    expect(localEndText({ result: "1-0", reason: "resignation" }).detail).toBe("Black resigned.");
+    expect(localEndText({ result: "1/2-1/2", reason: "agreement" })).toEqual({ title: "Draw", detail: "By agreement." });
+    expect(endSound(game(reducer(played(), { type: "resign", now: 23_000 })))).toBe("win");
+  });
+  it("is saved like a game against an opponent of that name", () => {
+    const r = toRecord(game(reducer(played({ playerColor: "black" }), { type: "resign", now: 23_000 })), "Ana", new Date());
+    expect(r).toMatchObject({ white: "Bia", black: "Ana", playerColor: "black", presetId: "friend", result: "0-1" });
+    expect(tallyOf([r]).get("friend")).toEqual({ won: 1, drawn: 0, lost: 0 });
+    expect(friendOf("  ").name).toBe("Friend");
   });
 });
 

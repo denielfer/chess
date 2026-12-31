@@ -4,7 +4,8 @@ A desktop chess app for Windows built around Stockfish 19. Once it is built, it 
 offline and needs no account.
 
 - **Play** against ten ready-made opponents, from Beginner to full Stockfish, or
-  opponents you set up yourself. With or without clocks, with premoves.
+  opponents you set up yourself. With or without clocks, with premoves. Or against a
+  friend, both at the same computer.
 - **Analysis** of any position: several lines, arrows and an evaluation bar.
 - **Game review**: every move gets a kind, from brilliant (!!) to blunder (??), and each
   side gets an accuracy.
@@ -63,6 +64,9 @@ position of your own (FEN).
   Grandmaster 2700, Elite 3100 and Stockfish at full strength. **New opponent** makes your
   own, by Elo (1320 to 3190) or skill level, blunder chance, and time, depth or nodes per
   move.
+- **A friend**, first in the list, is a second person at this computer. You take turns on
+  the same board, which can turn by itself to the one who moves. Taking back undoes one
+  move at a time, and there are no premoves.
 - **During a game** you can take moves back, offer a draw, resign, flip the board and show
   the evaluation bar. The engine only agrees to a draw in a level game, after 20 moves.
 - **Premoves**: make your move while the engine is thinking. A premoved pawn always becomes
