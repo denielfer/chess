@@ -23,6 +23,10 @@ export interface Setup {
   increment: string;
   customStart: boolean;
   fen: string;
+  /** The friend's name, as typed. */
+  friend: string;
+  /** Between two people: turn the board to the one who moves. */
+  turnBoard: boolean;
 }
 
 export const DEFAULT_SETUP: Setup = {
@@ -33,7 +37,16 @@ export const DEFAULT_SETUP: Setup = {
   increment: "5",
   customStart: false,
   fen: "",
+  friend: "",
+  turnBoard: false,
 };
+
+/** Stands in the list of opponents for a second person at this computer, also in the saved games. */
+export const FRIEND_ID = "friend";
+export const friendOf = (name: string): Preset => ({
+  id: FRIEND_ID, name: name.trim() || "Friend", description: "Two people take turns on this computer.", builtIn: true,
+  strength: { mode: "full", elo: 0, skill: 0, blunderPct: 0 }, limit: { moveTimeMs: 0, depth: 0, nodes: 0 },
+});
 
 /** Reads remembered choices; anything missing or odd falls back to the default. */
 export function parseSetup(raw: string | null): Setup {
@@ -55,6 +68,8 @@ export function parseSetup(raw: string | null): Setup {
     increment: text(v.increment, d.increment, 8),
     customStart: v.customStart === true,
     fen: text(v.fen, d.fen, 200),
+    friend: text(v.friend, d.friend, NAME_MAX),
+    turnBoard: v.turnBoard === true,
   };
 }
 

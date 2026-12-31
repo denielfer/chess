@@ -66,6 +66,10 @@
 .play-chosen :is(p, .play-question > span) { flex: 1; min-width: 0; }
 .play-chosen :is(p > *, .play-question > span) { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .play-chosen :is(strong, .play-question > span) { font-size: 15px; font-weight: 600; }
+/* As tall as the two lines about an opponent, so that the list keeps its height. */
+.play-chosen > .play-friend { min-height: 42px; gap: 16px; }
+.play-friend > input { flex: 0 1 240px; }
+.play-friend > label { flex: none; font-size: 14px; }
 .play-chosen .muted { font-size: 13px; }
 
 .play-problem { display: grid; gap: 8px; justify-items: start; color: var(--danger); font-size: 14px; overflow-wrap: anywhere; }

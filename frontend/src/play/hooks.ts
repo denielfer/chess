@@ -45,18 +45,20 @@ export function useEngineMoves({ token, game }: PlayState, dispatch: Dispatch<Ac
   return waits && queued;
 }
 
-/** Ends the game when the running clock reaches zero, and warns once when the player's is low. */
+/** Ends the game when the running clock reaches zero, and warns once when the player's is low, or each one's between two people. */
 export function useClockEvents(game: Game | null, dispatch: Dispatch<Action>, prefs: SoundPrefs): void {
   const clock = game?.clock ?? null;
   const me = game?.config.playerColor;
+  const local = !!game?.config.local;
   const id = game?.id;
-  const warned = useRef<number>();
+  const warned = useRef(new Set<string>());
   const sound = useRef(prefs);
   sound.current = prefs;
 
   useEffect(() => {
     if (!clock?.running) return;
     const running = clock.running;
+    const once = `${id} ${running}`;
     let timer = 0;
     const check = () => {
       const now = performance.now();
@@ -66,9 +68,9 @@ export function useClockEvents(game: Game | null, dispatch: Dispatch<Action>, pr
       }
       const left = remaining(clock, running, now);
       const toLow = left - lowTimeMs(clock.initialMs);
-      const warn = running === me && warned.current !== id;
+      const warn = (local || running === me) && !warned.current.has(once);
       if (warn && toLow <= 0) {
-        warned.current = id;
+        warned.current.add(once);
         play("low", sound.current);
       }
       // Timers may fire a little early, so look again rather than trust them.
@@ -76,7 +78,7 @@ export function useClockEvents(game: Game | null, dispatch: Dispatch<Action>, pr
     };
     check();
     return () => clearTimeout(timer);
-  }, [clock, me, id, dispatch]);
+  }, [clock, me, local, id, dispatch]);
 }
 
 export function useGameSounds(game: Game | null, prefs: SoundPrefs): void {

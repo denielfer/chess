@@ -11,7 +11,7 @@ import { other, type Color } from "../shared/chess";
 import { AfterGame } from "./AfterGame";
 import { clockText, lowTimeMs, remaining, type Clock } from "./clock";
 import { Confirm } from "./Confirm";
-import { endText, engineToMove, movesOf, outcomeOf, takeBackTo, type Action, type Game, type Outcome } from "./game";
+import { endText, engineToMove, localEndText, movesOf, outcomeOf, takeBackTo, type Action, type Game, type Outcome } from "./game";
 import { mannerOf } from "./opponents";
 import { Problem } from "./Problem";
 import { timeLabel } from "./setup";
@@ -38,7 +38,10 @@ export function GameView({ game, syncKey, settings, active, dispatch, onAnalyse,
   const me = config.playerColor;
   const moves = useMemo(() => movesOf(game), [game.plies]);
   const shown = view ?? moves.length;
-  const bottom = flipped ? other(me) : me;
+  const { local } = config;
+  // After the last move the board stays with the one who made it.
+  const near = !local?.turnBoard ? me : pos.over ? other(pos.turn) : pos.turn;
+  const bottom = flipped ? other(near) : near;
   const taken = useMemo(() => material(pos.fens, moves, shown), [pos, moves, shown]);
   const thinking = engineToMove(game);
   const opening = useOpening(config.startFen, moves);
@@ -74,7 +77,7 @@ export function GameView({ game, syncKey, settings, active, dispatch, onAnalyse,
         <span className="play-name" title={color === me ? name : [name, mannerOf(config.preset)].filter(Boolean).join(": ")}>{name}</span>
         <Taken material={taken} color={color} />
         <span className="play-turn">
-          {!end && pos.turn === color && (color === me ? "to move" : thinking ? "thinking…" : "paused")}
+          {!end && pos.turn === color && (local || color === me ? "to move" : thinking ? "thinking…" : "paused")}
         </span>
         {game.clock && <ClockFace clock={game.clock} color={color} />}
       </div>
@@ -96,7 +99,7 @@ export function GameView({ game, syncKey, settings, active, dispatch, onAnalyse,
         <Board
           fen={pos.fens[shown]}
           orientation={bottom}
-          movable={end || view !== null ? null : me}
+          movable={end || view !== null ? null : local ? "both" : me}
           lastMove={moves[shown - 1]}
           premoves={settings.premoves}
           autoQueen={settings.autoQueen}
@@ -137,7 +140,7 @@ export function GameView({ game, syncKey, settings, active, dispatch, onAnalyse,
             <button type="button" className="with-icon" onClick={() => dispatch({ type: "close" })}><Icon name="plus" />New game</button>
           </AfterGame>
         ) : (
-          <Confirm className="play-actions">
+          <Confirm className="play-actions" about={local && String(moves.length)}>
             {(ask) => (
               <>
                 <button
@@ -146,13 +149,20 @@ export function GameView({ game, syncKey, settings, active, dispatch, onAnalyse,
                 >
                   <Icon name="undo" />Take back
                 </button>
-                <button type="button" className="with-icon" onClick={() => dispatch({ type: "offerDraw", now: performance.now() })}>
-                  <Icon name="equals" />Offer draw
+                <button
+                  type="button" className="with-icon"
+                  onClick={() => {
+                    const draw = () => dispatch({ type: "offerDraw", now: performance.now() });
+                    if (local) ask({ text: "Do both players agree to a draw?", yes: "Agree", no: "Keep playing", onYes: draw });
+                    else draw();
+                  }}
+                >
+                  <Icon name="equals" />{local ? "Agree a draw" : "Offer draw"}
                 </button>
                 <button
                   type="button" className="with-icon"
                   onClick={() => ask({
-                    text: "Resign this game?", yes: "Resign", no: "Keep playing",
+                    text: local ? `Does ${SIDE[pos.turn]} resign?` : "Resign this game?", yes: "Resign", no: "Keep playing",
                     onYes: () => dispatch({ type: "resign", now: performance.now() }),
                   })}
                 >
@@ -181,14 +191,15 @@ const MARK: Record<Outcome, IconName> = { won: "check", drawn: "equals", lost: "
 /** Three lines that are always there, one for each thing it tells. */
 function Status({ game, thinking, opening }: { game: Game; thinking: boolean; opening: string }) {
   const { end, view, engineError, notice, pos, config, plies } = game;
-  const outcome = end && outcomeOf(end.result, config.playerColor);
-  const over = end && endText(end, config.playerColor, config.preset.name);
+  const { local } = config;
+  const outcome = end && (local && end.result !== "1/2-1/2" ? "won" : outcomeOf(end.result, config.playerColor));
+  const over = end && (local ? localEndText(end) : endText(end, config.playerColor, config.preset.name));
   const count = Math.ceil(plies.length / 2);
   const detail =
     over ? over.detail
     : view !== null ? notice || "Looking back. The game goes on."
     : engineError && game.clock ? "The clock is paused."
-    : notice || (pos.check ? "Check." : `You play ${SIDE[config.playerColor]}, ${timeLabel(config.timeControl)}.`);
+    : notice || (pos.check ? "Check." : local ? `Two players, ${timeLabel(config.timeControl)}.` : `You play ${SIDE[config.playerColor]}, ${timeLabel(config.timeControl)}.`);
   return (
     <div className="play-status" role="status" data-outcome={outcome ?? undefined}>
       <h2>
@@ -196,6 +207,7 @@ function Status({ game, thinking, opening }: { game: Game; thinking: boolean; op
         {over ? over.title
         : engineError ? "The engine did not move"
         : thinking ? <><span className="play-who">{config.preset.name}</span> is thinking</>
+        : local ? `${SIDE[pos.turn]} to move`
         : "Your move"}
         {over && <span className="play-count num">{count} {count === 1 ? "move" : "moves"}</span>}
       </h2>

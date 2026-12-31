@@ -1,4 +1,4 @@
-// Rules of a game against the engine, as a pure reducer. Timestamps come in with the actions.
+// Rules of a game against the engine or a friend on the same computer, as a pure reducer. Timestamps come in with the actions.
 import type { Game as GameRecord, MoveRequest, Preset, Score, TimeControl } from "../api";
 import { colorOf, coords, placement } from "../shared/boardModel";
 import { fenProblem, isLegal, other, replay, START_FEN, toPgn, turnOf, type Color, type EndReason, type Replay } from "../shared/chess";
@@ -17,6 +17,8 @@ export interface Config {
   timeControl: TimeControl;
   /** "" = standard start. */
   startFen: string;
+  /** Set when two people play on this computer. `preset` then only has the friend's name. */
+  local?: { /** The side to move is always at the bottom. */ turnBoard: boolean };
 }
 
 export interface Ply {
@@ -67,7 +69,7 @@ export const initialState: PlayState = { token: 0, syncKey: 0, game: null };
 
 export const movesOf = (g: Game): string[] => g.plies.map((p) => p.uci);
 export const engineColor = (g: Game): Color => other(g.config.playerColor);
-export const engineToMove = (g: Game): boolean => !g.end && !g.engineError && g.pos.turn === engineColor(g);
+export const engineToMove = (g: Game): boolean => !g.config.local && !g.end && !g.engineError && g.pos.turn === engineColor(g);
 
 /** Clocks stand still until each side has made a move. */
 const clockRuns = (plies: number) => plies >= 2;
@@ -114,7 +116,7 @@ export function reducer(s: PlayState, a: Action): PlayState {
 
   switch (a.type) {
     case "playerMove":
-      if (g.view !== null || g.pos.turn !== g.config.playerColor || !isLegal(liveFen(g), a.uci)) {
+      if (g.view !== null || (!g.config.local && g.pos.turn !== g.config.playerColor) || !isLegal(liveFen(g), a.uci)) {
         return { ...s, syncKey: s.syncKey + 1 };
       }
       return next(play(g, a.uci, null, a.now));
@@ -133,9 +135,11 @@ export function reducer(s: PlayState, a: Action): PlayState {
         clock: g.clock && run(g.clock, clockRuns(g.plies.length) ? g.pos.turn : null, a.now),
       });
     case "resign":
-      return next(finish(g, { result: winFor(engineColor(g)), reason: "resignation" }, a.now));
+      // Between two people, the one whose turn it is.
+      return next(finish(g, { result: winFor(g.config.local ? other(g.pos.turn) : engineColor(g)), reason: "resignation" }, a.now));
     case "offerDraw":
-      if (acceptsDraw(g)) return next(finish(g, { result: "1/2-1/2", reason: "agreement" }, a.now));
+      // Two people have agreed before this comes.
+      if (g.config.local || acceptsDraw(g)) return next(finish(g, { result: "1/2-1/2", reason: "agreement" }, a.now));
       return { ...s, game: { ...g, notice: "Your draw offer was declined." } };
     case "takeBack": {
       const n = takeBackTo(g);
@@ -168,7 +172,7 @@ function play(g: Game, uci: string, score: Score | null, now: number): Game {
   const mover = g.pos.turn;
   const count = g.plies.length + 1;
   const clock =
-    g.clock && press(g.clock, mover, now, { startNext: clockRuns(count), grace: mover === g.config.playerColor });
+    g.clock && press(g.clock, mover, now, { startNext: clockRuns(count), grace: !g.config.local && mover === g.config.playerColor });
   const plies = [...g.plies, { uci, left: clock && clock.left, score }];
   const pos = replay(g.config.startFen, plies.map((p) => p.uci));
   // The opponent's move brings a player who was looking back to the live position.
@@ -217,9 +221,10 @@ export function acceptsDraw(g: Game): boolean {
   return !!last && last.mate === 0 && Math.abs(last.cp) <= 50;
 }
 
-/** How many moves stay after a takeback (up to the player's last move); -1 = nothing to take back. */
+/** How many moves stay after a takeback (up to the player's last move, or just the last one between two people); -1 = nothing to take back. */
 export function takeBackTo(g: Game): number {
   if (g.end) return -1;
+  if (g.config.local) return g.plies.length - 1;
   for (let i = g.plies.length - 1; i >= 0; i--) {
     if (turnOf(g.pos.fens[i]) === g.config.playerColor) return i;
   }
@@ -288,11 +293,22 @@ export function endText(end: End, playerColor: Color, opponent: string): { title
   return { title, detail: HOW[end.reason] };
 }
 
-/** The tune at the end of a game, as the player hears it. */
+/** The same between two people, where nobody is "you". */
+export function localEndText(end: End): { title: string; detail: string } {
+  if (end.result === "1/2-1/2") return endText(end, "white", "");
+  const [winner, loser] = end.result === "1-0" ? ["White", "Black"] : ["Black", "White"];
+  const detail =
+    end.reason === "time" ? `${loser} ran out of time.`
+    : end.reason === "resignation" ? `${loser} resigned.`
+    : endText(end, "white", "").detail;
+  return { title: `${winner} won`, detail };
+}
+
+/** The tune at the end of a game, as the player hears it. Between two people there is always a winner to cheer. */
 export function endSound({ end, config }: Game): SoundName | null {
   if (!end) return null;
   if (end.result === "1/2-1/2") return "draw";
-  return end.result === winFor(config.playerColor) ? "win" : "loss";
+  return config.local || end.result === winFor(config.playerColor) ? "win" : "loss";
 }
 
 /** The finished game as the library stores it. */

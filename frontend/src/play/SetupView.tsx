@@ -7,7 +7,7 @@ import { sentence } from "./hooks";
 import { OpponentList } from "./OpponentList";
 import { tallyOf, type Tally } from "./opponents";
 import { PresetEditor } from "./PresetEditor";
-import { parseSetup, timeControlOf, TIMES, timeText, type Draft, type Setup } from "./setup";
+import { FRIEND_ID, friendOf, parseSetup, timeControlOf, TIMES, timeText, type Draft, type Setup } from "./setup";
 
 const STORE = "chess.play.setup";
 const SIDES = [["white", "White", ["wk"]], ["black", "Black", ["bk"]], ["random", "Random", ["wk", "bk"]]] as const;
@@ -71,7 +71,9 @@ export function SetupView({ active, saved, theme, notice, onStart }: Props) {
     library.ListGames().then((l) => setTallies(tallyOf(l ?? [])), () => undefined);
   }, [active, saved]);
 
-  const chosen = presets?.find((p) => p.id === setup.presetId) ?? presets?.[0];
+  const friend = friendOf(setup.friend);
+  const local = setup.presetId === FRIEND_ID;
+  const chosen = local ? friend : presets?.find((p) => p.id === setup.presetId) ?? presets?.[0];
   const time = timeControlOf(setup);
   const fenIssue = setup.customStart ? startProblem(setup.fen) : null;
 
@@ -93,6 +95,7 @@ export function SetupView({ active, saved, theme, notice, onStart }: Props) {
       playerColor: pickColor(setup.color),
       timeControl: time.value,
       startFen: setup.customStart ? cleanStart(setup.fen) : "",
+      local: local ? { turnBoard: setup.turnBoard } : undefined,
     });
   };
 
@@ -111,6 +114,10 @@ export function SetupView({ active, saved, theme, notice, onStart }: Props) {
       ) : (
         <OpponentList
           presets={presets}
+          friend={friend}
+          friendName={setup.friend}
+          turnBoard={setup.turnBoard}
+          onFriend={set}
           error={error}
           tallies={tallies}
           chosen={chosen}
