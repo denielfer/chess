@@ -39,6 +39,8 @@
 
 .pz-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); gap: 8px; margin: 14px 14px 0; }
 .pz-actions button { padding-inline: 6px; white-space: nowrap; }
+.pz-aside { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 14px 0; }
+.pz-aside button { padding-inline: 6px; white-space: nowrap; }
 .pz-note { display: grid; align-content: safe center; height: 58px; margin: 0 14px; overflow-y: auto; font-size: 13px; line-height: 17px; }
 .pz-rated { margin-right: 10px; }
 
@@ -51,6 +53,7 @@
 .pz-moves li button, .pz-played { padding: 2px 6px; border: 1px solid transparent; }
 .pz-moves li button { background: none; }
 .pz-moves li button:focus-visible { outline-offset: -2px; }
+.pz-moves li .pz-tried { color: var(--danger); }
 .pz-moves li button[aria-current] { background: var(--raised); border-color: var(--accent); }
 
 .pz-progress { padding: 12px 14px; }
@@ -81,6 +84,7 @@
   .pz-title { font-size: 16px; }
   .pz-actions { grid-template-columns: minmax(0, 77fr) minmax(0, 97fr) minmax(0, 90fr); gap: 6px; margin-inline: 12px; font-size: 14px; }
   .pz-actions button { padding-inline: 0; }
+  .pz-aside { gap: 6px; margin-inline: 12px; font-size: 14px; }
   .pz-rating > .muted { font-size: 12px; }
   .pz-rating > :last-child { display: block; min-height: 1.25em; }
 }

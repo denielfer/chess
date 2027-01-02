@@ -11,6 +11,9 @@ export type Phase =
   | "done";
 export type Spoiler = "wrong" | "hint" | "solution";
 
+/** A refused move, and how many moves were on the board when it was tried. */
+export interface Try { ply: number; uci: string }
+
 export interface PuzzleState {
   /** Identifies this load, so late timers and replies can be told apart. */
   key: number;
@@ -29,6 +32,8 @@ export interface PuzzleState {
   hint: 0 | 1 | 2;
   /** The refused move. */
   wrong: string | null;
+  /** All the refused moves, without repeats. A retry keeps them. */
+  tries: Try[];
   /** Changes when the board must be put back. */
   sync: number;
   /** Position being looked at, in moves from the start. */
@@ -61,6 +66,7 @@ export function start(p: Puzzle, key: number): PuzzleState {
     practice: false,
     hint: 0,
     wrong: null,
+    tries: [],
     sync: 0,
     view: 0,
   };
@@ -81,6 +87,19 @@ export function judged(s: PuzzleState): { square: string; right: boolean } | nul
   const answered = s.phase === "reply" || (s.phase === "done" && s.spoiled !== "solution" && s.view === s.line.length);
   return answered ? { square: s.line[s.line.length - 1].slice(2, 4), right: true } : null;
 }
+
+/** The position in which a move was tried. */
+export const triedIn = (s: PuzzleState, t: Try): string => replay(s.puzzle.fen, s.puzzle.moves.slice(0, t.ply)).fens[t.ply];
+
+/** The refused move to explain: the latest one in this position, or at the end the latest before the position on the board. */
+export function tryToExplain(s: PuzzleState): Try | null {
+  const last = (list: Try[]): Try | null => list[list.length - 1] ?? null;
+  if (s.phase !== "done") return s.wrong ? { ply: s.line.length, uci: s.wrong } : last(s.tries.filter((t) => t.ply === s.line.length));
+  return last(s.tries.filter((t) => t.ply <= s.view)) ?? last(s.tries);
+}
+
+/** Help from the engine would solve the puzzle, so it waits until the result is settled. */
+export const mayExplore = (s: PuzzleState): boolean => s.phase === "done" || (s.phase === "solve" && s.result !== null);
 
 /** The puzzle with its listed moves, as a game to analyse from the solver's side. */
 export const asGame = ({ puzzle, solver }: PuzzleState): Game => ({
@@ -114,7 +133,9 @@ export function reduce(s: PuzzleState | null, a: Action): PuzzleState | null {
       const r = replay(s.puzzle.fen, [...s.line, a.uci]);
       const last = s.line.length === s.puzzle.moves.length - 1;
       if (last && r.over?.reason === "checkmate") return advance(s, a.uci);
-      return { ...s, ...spoil(s, "wrong"), wrong: a.uci, sync: s.sync + 1 };
+      const ply = s.line.length;
+      const known = s.tries.some((t) => t.ply === ply && t.uci === a.uci);
+      return { ...s, ...spoil(s, "wrong"), wrong: a.uci, tries: known ? s.tries : [...s.tries, { ply, uci: a.uci }], sync: s.sync + 1 };
     }
     case "hint":
       if (s.phase !== "solve" || s.hint === 2) return s;
