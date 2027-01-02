@@ -35,7 +35,7 @@ func TestNoFalseBrilliant(t *testing.T) {
 			}
 			last := rev.Moves[len(moves)-1]
 			t.Logf("%s: %s, best was %s, win %.1f -> %.1f (for White)", last.Move, last.Class, rev.Positions[len(moves)-1].Best,
-				winPercent(rev.Positions[len(moves)-1].Score), winPercent(rev.Positions[len(moves)].Score))
+				rev.Positions[len(moves)-1].Score.WinPercent(), rev.Positions[len(moves)].Score.WinPercent())
 			if last.Class == classBrilliant {
 				t.Errorf("%s is called brilliant", last.Move)
 			}

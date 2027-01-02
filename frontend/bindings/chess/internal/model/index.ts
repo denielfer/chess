@@ -4,6 +4,9 @@
 export type {
     AnalysisRequest,
     AnalysisUpdate,
+    Assessment,
+    AssessmentPlan,
+    AssessmentProgress,
     EngineStatus,
     Game,
     GameReview,
@@ -22,6 +25,8 @@ export type {
     ReviewRequest,
     Score,
     Settings,
+    SkillExample,
+    SkillRating,
     Strength,
     TimeControl
 } from "./models.js";

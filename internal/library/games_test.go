@@ -341,3 +341,42 @@ func TestSaveAfterTheFolderWentAway(t *testing.T) {
 		t.Errorf("the game is not there after a restart: %v", err)
 	}
 }
+
+// A review made in the background must not replace the one the player asked for.
+func TestKeepReview(t *testing.T) {
+	s, err := NewService(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	review := func(depth int) *model.GameReview {
+		return &model.GameReview{
+			Positions: []model.PositionEval{{Depth: depth}, {Depth: depth}},
+			Moves:     []model.MoveReview{{Move: "e2e4"}},
+		}
+	}
+	g, err := s.SaveGame(model.Game{Result: "*", Moves: []string{"e2e4"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.KeepReview(g.ID, review(12)); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := s.ListGames(); !list[0].Reviewed {
+		t.Error("the list does not know of the review")
+	}
+	if err := s.KeepReview(g.ID, review(5)); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.GetGame(g.ID); got.Review == nil || got.Review.Positions[0].Depth != 12 {
+		t.Errorf("the first review was replaced: %+v", got.Review)
+	}
+	if err := s.KeepReview(g.ID, nil); err == nil {
+		t.Error("nothing was stored as a review")
+	}
+	if err := s.DeleteGame(g.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.KeepReview(g.ID, review(12)); err == nil {
+		t.Error("a deleted game came back")
+	}
+}

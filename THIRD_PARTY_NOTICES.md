@@ -53,6 +53,7 @@ template. Copyright © 2015 the original authors. The full licence is inside the
 | Part | Where | Licence |
 | --- | --- | --- |
 | [Lichess puzzle database](https://database.lichess.org/#puzzles) (a selection) | `internal/library/puzzles.csv.gz` | CC0 |
+| [Lichess game database](https://database.lichess.org/#standard_games) (statistics made from it, no games) | `internal/skills/reference.json` | CC0 |
 | ["chess_move_on_alabaster.wav"](https://freesound.org/s/351518/) by mh2o | `frontend/src/shared/knock.ts` | CC0 |
 
 ## Libraries downloaded by the build

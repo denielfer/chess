@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"chess/internal/model"
@@ -35,6 +36,7 @@ type Service struct {
 	playMu     sync.Mutex
 	playCancel context.CancelFunc
 	lastPlayed *position
+	playing    atomic.Int32 // calls of BestMove that are running
 
 	analysisMu     sync.Mutex // held while emitting
 	analysisCancel context.CancelFunc
@@ -97,6 +99,8 @@ func (s *Service) Status() model.EngineStatus {
 
 // BestMove blocks until the engine has moved. It replaces a running request.
 func (s *Service) BestMove(req model.MoveRequest) (model.MoveReply, error) {
+	s.playing.Add(1)
+	defer s.playing.Add(-1)
 	ctx, cancel := context.WithCancel(s.ctx)
 	defer cancel()
 	s.playMu.Lock()

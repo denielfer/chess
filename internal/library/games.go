@@ -25,6 +25,8 @@ const (
 	maxFENBytes  = 200
 	maxPGNBytes  = 1 << 20
 	maxGameBytes = 16 << 20
+
+	startFEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 )
 
 var (
@@ -57,6 +59,7 @@ func newEntry(g model.Game) gameEntry {
 		PlayedAt:    g.PlayedAt,
 		PresetID:    g.PresetID,
 		MoveCount:   len(g.Moves),
+		CustomStart: g.StartFEN != "" && g.StartFEN != startFEN,
 		Reviewed:    g.Review != nil,
 
 		WhiteAccuracy: white,
@@ -307,6 +310,39 @@ func (s *Service) SaveGame(g model.Game) (model.Game, error) {
 	}
 	s.games[saved.ID] = newEntry(saved)
 	return saved, nil
+}
+
+// KeepReview stores a review made in the background, unless the game has got one in the meantime:
+// the player may have asked for a better one.
+func (s *Service) KeepReview(id string, review *model.GameReview) error {
+	if !validID(id) || review == nil {
+		return errGameGone
+	}
+	s.gamesMu.Lock()
+	defer s.gamesMu.Unlock()
+	g, err := s.readGame(id)
+	if errors.Is(err, fs.ErrNotExist) {
+		return errGameGone
+	}
+	if err != nil || g.Review != nil {
+		return err
+	}
+	g.Review = review
+	if err := checkGame(g); err != nil {
+		return err
+	}
+	fillSlices(&g)
+	data, err := json.Marshal(g)
+	if err == nil {
+		err = writeFile(s.gamePath(id), data)
+	}
+	if err != nil {
+		return fmt.Errorf("the review could not be saved: %w", err)
+	}
+	if s.games != nil {
+		s.games[id] = newEntry(g)
+	}
+	return nil
 }
 
 // DeleteGame moves the file to games/trash, from where it can be put back by hand.

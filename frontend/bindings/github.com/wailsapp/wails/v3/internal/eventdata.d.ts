@@ -13,6 +13,7 @@ declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
             "analysis": model$0.AnalysisUpdate;
+            "assessment": model$0.AssessmentProgress;
             "review": model$0.ReviewProgress;
         }
     }
