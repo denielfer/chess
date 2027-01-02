@@ -20,7 +20,9 @@ const GROUPS: [string, [string[], string][]][] = [
   ["Puzzles", [
     [["H"], "Hint, then the move"],
     [["Enter"], "Next puzzle, once this one is over"],
-    [["\u2190", "\u2192"], "Look through the solution"],
+    [["\u2190", "\u2192"], "Look through the solution, or the line beside it"],
+    [["Backspace"], "Take back a move, in Play from here"],
+    [["Esc"], "Back to the puzzle"],
   ]],
   ["Middlegame training", [
     [["H"], "Hint"],

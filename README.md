@@ -104,6 +104,15 @@ Choose a theme and a difficulty: around your rating, easier, harder, or a range 
 Your rating starts at 1200. A hint, the solution or a wrong move makes the puzzle count as
 failed.
 
+After a wrong move, **Why not?** plays the answer to it on the board and says what it costs: a
+checkmate, a piece, or only the better position. Until the puzzle is over it does not show the
+solution. At the end your wrong moves stand in the solution, each to be looked at again.
+
+**Play from here** lets you play on from the position on the board against Stockfish at depth 24,
+once the puzzle has been solved or failed. Take moves back, or step back and play something else,
+to try as many variations as you like; **Back to puzzle** returns to where you were. None of this
+changes your rating.
+
 ## Study
 
 **Middlegame** gives you a position to play against an opponent of your choice:
@@ -150,6 +159,8 @@ from the [Lichess masters database](https://lichess.org/analysis#explorer) and t
 | Game and analysis | F | flip the board |
 | Puzzles | H | hint |
 | Puzzles | Enter | next puzzle, once this one is over |
+| Puzzles | Backspace | take back a move, in **Play from here** |
+| Puzzles | Esc | back to the puzzle |
 | Study | H | hint, in practice and training |
 | Everywhere | Ctrl+1 to Ctrl+6 | go to a page |
 | Everywhere | ? | list of keys |
