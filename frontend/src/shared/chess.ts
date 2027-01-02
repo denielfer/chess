@@ -68,6 +68,12 @@ export function replay(startFen: string, moves: string[]): Replay {
   return { fens, sans, turn, check: c.inCheck(), over };
 }
 
+/** The position before a move of a game; ply 0 is the first one. */
+export const fenBefore = (startFen: string, moves: string[], ply: number): string => {
+  const { fens } = replay(startFen, moves.slice(0, ply));
+  return fens[fens.length - 1];
+};
+
 /** True when uci is legal in fen. */
 export function isLegal(fen: string, uci: string): boolean {
   try {

@@ -3,7 +3,7 @@ import { Done } from "./Done";
 import { MODES, taskIds, type Mode, type Progress } from "./middlegame";
 import { MODE_NAME } from "./TrainingView";
 
-const ABOUT: Record<Mode, string> = {
+const ABOUT: Record<(typeof MODES)[number], string> = {
   convert: "You are ahead. Keep the advantage and turn it into a win.",
   hold: "You are behind. Make it hard for your opponent and save the game.",
   opening: "The opening is over. Find a plan and play on from the last move of a line.",

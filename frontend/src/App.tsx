@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { engine, errorText, library, type EngineStatus, type Game, type Settings } from "./api";
 import { PlayPage, type LiveGame } from "./play/PlayPage";
-import { AnalysisPage } from "./analysis/AnalysisPage";
+import { AnalysisPage, type Target } from "./analysis/AnalysisPage";
 import { PuzzlesPage } from "./puzzles/PuzzlesPage";
-import { StudyPage } from "./study/StudyPage";
+import { StudyPage, type StudyRequest } from "./study/StudyPage";
 import { GamesPage } from "./games/GamesPage";
+import { SkillsPage } from "./skills/SkillsPage";
 import { SettingsPage } from "./settings/SettingsPage";
 import { createStore, type Save, type SettingsStore } from "./settings/store";
 import { Guard } from "./shared/Guard";
@@ -19,6 +20,7 @@ const PAGES = [
   ["puzzles", "Puzzles"],
   ["study", "Study"],
   ["games", "Games"],
+  ["skills", "Skills"],
   ["settings", "Settings"],
 ] as const;
 type Page = (typeof PAGES)[number][0];
@@ -32,7 +34,9 @@ export default function App() {
   const [save, setSave] = useState<Save>({ state: "idle" });
   const [status, setStatus] = useState<EngineStatus | null>(null);
   const [error, setError] = useState("");
-  const [target, setTarget] = useState<Game | null>(null);
+  const [target, setTarget] = useState<Target | null>(null);
+  const [study, setStudy] = useState<StudyRequest | null>(null);
+  const [puzzles, setPuzzles] = useState<{ theme: string } | null>(null);
   const [live, setLive] = useState<LiveGame>(null);
   const [keys, setKeys] = useState(false);
 
@@ -48,10 +52,10 @@ export default function App() {
     setPage(id);
     setMade((m) => (m.includes(id) ? m : [...m, id]));
   }, []);
-  const analyse = async (g: Game) => {
+  const analyse = async (g: Game, played?: number) => {
     // The Play page still has the game as it ended, without a review made since.
     const stored = g.id && !g.review ? await library.GetGame(g.id).catch(() => g) : g;
-    setTarget({ ...stored });
+    setTarget({ game: stored, played });
     go("analysis");
   };
 
@@ -111,9 +115,18 @@ export default function App() {
       <main onClickCapture={wholeClick} onPointerDown={() => { byMouse.current = true; }} onKeyDown={(e) => { byMouse.current = false; pressOnce(e); }} onChange={letListGo}>
         {view("play", <PlayPage settings={settings} active={page === "play"} onAnalyse={analyse} onSettings={store.change} onLive={setLive} />)}
         {view("analysis", <AnalysisPage settings={settings} active={page === "analysis"} target={target} />)}
-        {view("puzzles", <PuzzlesPage settings={settings} active={page === "puzzles"} onAnalyse={analyse} />)}
-        {view("study", <StudyPage settings={settings} active={page === "study"} onAnalyse={analyse} />)}
+        {view("puzzles", <PuzzlesPage settings={settings} active={page === "puzzles"} request={puzzles} onAnalyse={analyse} />)}
+        {view("study", <StudyPage settings={settings} active={page === "study"} request={study} onAnalyse={analyse} />)}
         {view("games", <GamesPage active={page === "games"} onOpen={analyse} />)}
+        {view("skills", (
+          <SkillsPage
+            theme={settings.boardTheme}
+            active={page === "skills"}
+            onAnalyse={analyse}
+            onStudy={(r) => { setStudy(r); go("study"); }}
+            onPuzzles={(theme) => { setPuzzles({ theme }); go("puzzles"); }}
+          />
+        ))}
         {view("settings", <SettingsPage settings={settings} store={store} save={save} onStatus={setStatus} />)}
       </main>
       <Shortcuts open={keys} onClose={() => setKeys(false)} />

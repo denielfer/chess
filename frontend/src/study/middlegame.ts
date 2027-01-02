@@ -1,15 +1,16 @@
 // Training of the middlegame: which position to play, what to look for and how it went.
-import type { GameReview } from "../api";
+import type { Game, GameReview } from "../api";
 import type { End } from "../play/game";
 import { fits } from "../analysis/graph";
-import { other, replay, START_FEN, turnOf, type Color } from "../shared/chess";
+import { fenBefore, other, replay, START_FEN, turnOf, type Color } from "../shared/chess";
 import { whiteWin } from "../shared/score";
 import { findLine, lineIds, OPENINGS, type Line } from "./lines";
 import { POSITIONS, type Position } from "./positions";
 
 /** Ahead, behind, or from the end of an opening line. */
-export type Mode = "convert" | "hold" | "opening";
-export const MODES: Mode[] = ["convert", "hold", "opening"];
+export const MODES = ["convert", "hold", "opening"] as const;
+/** Or a position of the player's own games, which has no list here. */
+export type Mode = (typeof MODES)[number] | "own";
 
 export interface Task {
   /** Stable, for what is remembered between sessions. */
@@ -183,8 +184,19 @@ export function openingTask(opening: string, line: Line): Task {
 
 const lineOf = (task: string) => task.slice("opening/".length);
 
+/** A position of a game of one's own, to do better than in the game. */
+export function ownTask(g: Game, ply: number, title: string, advice: string): Task {
+  const fen = fenBefore(g.startFen, g.moves ?? [], ply);
+  return {
+    id: `own/${g.id}/${ply}`, mode: "own", side: turnOf(fen), fen, title,
+    about: `Move ${Math.floor(ply / 2) + 1} of your game against ${turnOf(fen) === "white" ? g.black : g.white}. ${balanceOf(fen, turnOf(fen)).text}`,
+    advice: [advice, "The move you played here gave something away. Find a better one before you look at the hint."],
+  };
+}
+
 /** Every position of a kind of training. Only ids: playing all the openings to their end takes a while. */
 export function taskIds(mode: Mode): string[] {
+  if (mode === "own") return [];
   if (mode === "opening") return OPENINGS.flatMap(lineIds).map((id) => `opening/${id}`);
   return POSITIONS.map((p) => `${mode}/${p.id}`);
 }
@@ -307,7 +319,7 @@ function verdict(mode: Mode, score: number | null, passed: boolean, early: boole
   if (score === 100) return { title: "You won", detail: mode === "hold" ? "More than the position promised." : "That is the whole job done." };
   if (score === 50) {
     return mode === "convert" ? { title: "Draw", detail: "The advantage got away." }
-      : { title: "Draw", detail: mode === "hold" ? "Half a point from a worse position: well held." : "You came out of the opening without trouble." };
+      : { title: "Draw", detail: mode === "hold" ? "Half a point from a worse position: well held." : mode === "own" ? "You did not lose it this time." : "You came out of the opening without trouble." };
   }
   if (score === 0) return { title: "You lost", detail: slipped ? "Look at the moves below and play on from one of them." : "No single move lost it: the position went down little by little." };
   if (mode === "convert") {
@@ -319,6 +331,10 @@ function verdict(mode: Mode, score: number | null, passed: boolean, early: boole
     if (after >= AHEAD) return { title: "Turned around", detail: "More than held: now you are the one who is ahead." };
     return passed ? { title: "Held", detail: "Your position is about as good as when you started, or better." }
       : { title: "It got worse", detail: "Your position is worse than when you started." };
+  }
+  if (mode === "own") {
+    return passed ? { title: "Better this time", detail: "Your position is about as good as when you started, or better." }
+      : { title: "The position slipped", detail: "Your position is worse than when you started." };
   }
   return passed ? { title: "Good start to the middlegame", detail: "Your position is about as good as when the opening ended, or better." }
     : { title: "The position slipped", detail: "Your position is worse than when the opening ended." };

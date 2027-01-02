@@ -6,6 +6,7 @@ const GOAL: Record<Mode, string> = {
   convert: `Win, or be as far ahead after ${ENOUGH} moves as you are now.`,
   hold: `Draw or win, or be no worse after ${ENOUGH} moves than you are now.`,
   opening: `Do not lose, or be no worse after ${ENOUGH} moves than you are now.`,
+  own: `Do not lose, or be no worse after ${ENOUGH} moves than you are now.`,
 };
 
 interface Hint { move: string; depth: number; error: string; done: boolean }

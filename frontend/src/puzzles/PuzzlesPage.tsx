@@ -17,7 +17,13 @@ import { usePuzzles } from "./usePuzzles";
 import { verdictImage } from "./verdict";
 import "./puzzles.css";
 
-export interface PuzzlesPageProps { settings: Settings; active: boolean; onAnalyse: (g: Game) => void }
+export interface PuzzlesPageProps {
+  settings: Settings;
+  active: boolean;
+  /** A theme that another page asks to train. */
+  request: { theme: string } | null;
+  onAnalyse: (g: Game) => void;
+}
 
 const STORE = "chess.puzzles.filter";
 
@@ -32,24 +38,32 @@ function storedChoice(): Choice {
 /** Takes the focus off what was clicked before, so that Enter and H belong to the puzzle. */
 const letGo = () => (document.activeElement as HTMLElement | null)?.blur();
 
-export function PuzzlesPage({ settings, active, onAnalyse }: PuzzlesPageProps) {
-  const [choice, setChoice] = useState(storedChoice);
+export function PuzzlesPage({ settings, active, request, onAnalyse }: PuzzlesPageProps) {
+  const [choice, setChoice] = useState(() => ({ ...storedChoice(), ...request }));
   /** Where the last puzzle was asked for: a problem with it is told there. */
   const [asked, setAsked] = useState<"filters" | "next">("next");
   const pz = usePuzzles(active, choice);
   const { state, dispatch, loading } = pz;
   const game = useMemo(() => state && replay(state.puzzle.fen, state.line), [state?.puzzle, state?.line]);
 
-  const choose = (c: Choice) => {
+  const show = (c: Choice) => {
     setChoice(c);
     setAsked("filters");
+    void pz.load(c);
+  };
+  const choose = (c: Choice) => {
     try {
       localStorage.setItem(STORE, JSON.stringify(c));
     } catch {
       // The choice still works for this session.
     }
-    void pz.load(c);
+    show(c);
   };
+  const first = useRef(request); // the page was made for it, and loads it by itself
+  useEffect(() => {
+    if (request && request !== first.current) show({ ...choice, ...request }); // only for now: the choice kept is the player's
+    first.current = null;
+  }, [request]);
   const next = () => {
     if (loading) return;
     setAsked("next");

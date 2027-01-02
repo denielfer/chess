@@ -24,7 +24,7 @@ import { useHintRequest, useHintSearch } from "./useHint";
 import { stepTo, useKeys } from "./useKeys";
 import { useMoveBadge } from "./useMoveBadge";
 
-export const MODE_NAME: Record<Mode, string> = { convert: "Convert", hold: "Hold", opening: "From the opening" };
+export const MODE_NAME: Record<Mode, string> = { convert: "Convert", hold: "Hold", opening: "From the opening", own: "From your game" };
 
 interface Props {
   task: Task;
@@ -33,7 +33,8 @@ interface Props {
   active: boolean;
   backLabel: string;
   onBack: () => void;
-  onNext: () => void;
+  /** Without it there is no other position. */
+  onNext?: () => void;
   onPassed: (id: string) => void;
   onAnalyse: (g: GameRecord) => void;
 }
@@ -143,7 +144,7 @@ export function TrainingView({ task, opponent, settings, active, backLabel, onBa
   const place = report ? `${report.title} ${report.gifts > 0} ${report.turns.map((t) => t.ply)}` : "";
   const actions = over ? (
     <AfterGame className="row" place={place + !!failure}>
-      <button className="with-icon primary" onClick={onNext}><Icon name="forward" />Next position</button>
+      {onNext && <button className="with-icon primary" onClick={onNext}><Icon name="forward" />Next position</button>}
       {checkAgain}
       {again}
       {report && <button className="with-icon" onClick={() => onAnalyse(toRecord(game, settings.playerName, new Date()))}><Icon name="analysis" />Analyse</button>}
@@ -154,7 +155,7 @@ export function TrainingView({ task, opponent, settings, active, backLabel, onBa
       <button className="with-icon" aria-disabled={!hint.canAsk} title="Show the engine's top move (H)" onClick={askHint}><Icon name="bulb" />Hint</button>
       <button className={own >= ENOUGH ? "with-icon primary" : "with-icon"} aria-disabled={own === 0} onClick={() => { if (own) setStopped(true); }}><Icon name="check" />Stop and check</button>
       {again}
-      <button className="with-icon" onClick={onNext}><Icon name="forward" />Another position</button>
+      {onNext && <button className="with-icon" onClick={onNext}><Icon name="forward" />Another position</button>}
     </div>
   );
 
