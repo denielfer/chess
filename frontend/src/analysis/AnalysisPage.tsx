@@ -29,7 +29,9 @@ import {
 } from "./tree";
 import { useReview, type ReviewJob } from "./useReview";
 
-export interface AnalysisPageProps { settings: Settings; active: boolean; target: Game | null }
+/** A game to open and, when a move of it is meant, how many are played by then. */
+export interface Target { game: Game; played?: number }
+export interface AnalysisPageProps { settings: Settings; active: boolean; target: Target | null }
 
 interface Doc {
   tree: Tree;
@@ -130,7 +132,9 @@ export function AnalysisPage({ settings, active, target }: AnalysisPageProps) {
   useEffect(() => {
     if (!target) return;
     try {
-      open(docFromGame(target), target.playerColor === "black" ? "black" : "white");
+      const { game, played = 0 } = target;
+      const d = docFromGame(game);
+      open(played > 0 && played <= d.loaded.length ? { ...d, current: played } : d, game.playerColor === "black" ? "black" : "white");
     } catch (e) {
       setNotice({ text: "This game could not be opened: " + errorText(e), bad: true });
     }

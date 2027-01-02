@@ -1,0 +1,60 @@
+.sk-page { display: grid; gap: 14px; max-width: 1100px; margin: 0 auto; }
+.sk-page p { margin: 0; }
+.sk-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.sk-when { display: flex; align-items: baseline; gap: 8px; }
+.sk-actions { display: flex; gap: 8px; margin-left: auto; }
+.sk-error { color: var(--danger); user-select: text; overflow-wrap: anywhere; }
+.sk-running { display: grid; grid-template-columns: auto minmax(80px, 1fr) auto; align-items: center; gap: 14px; }
+.sk-note { max-width: 90em; font-size: 13px; }
+
+.sk-summary { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr); gap: 14px; }
+.sk-overall, .sk-first { display: grid; align-content: start; gap: 8px; }
+.sk-big { font-size: 44px; line-height: 1.1; font-weight: 600; }
+.sk-weakness { display: grid; gap: 6px; }
+.sk-weakness + .sk-weakness { padding-top: 12px; border-top: 1px solid var(--line); }
+.sk-weakness > p:first-child { display: flex; justify-content: space-between; font-size: 17px; }
+
+.sk-legend { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 20px; }
+.sk-legend p { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.sk-legend i:not(:first-child) { margin-left: 12px; }
+.sk-key-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.sk-key-range { width: 24px; height: 6px; border-radius: 3px; background: rgb(219 169 74 / .38); }
+.sk-key-line { width: 2px; height: 14px; background: var(--text); }
+
+.sk-list { margin: 2px 0 0; padding: 0; list-style: none; }
+.sk-aspect + .sk-aspect { border-top: 1px solid var(--line); }
+.sk-row { display: grid; grid-template-columns: 210px minmax(0, 1fr) 104px 20px; align-items: center; gap: 16px; width: 100%; min-height: 58px; padding: 4px 6px; border-color: transparent; background: none; text-align: left; }
+.sk-row:hover:not(:disabled) { background: var(--raised); border-color: transparent; }
+.sk-name { display: grid; }
+.sk-weak { display: flex; align-items: center; gap: 5px; color: var(--accent); font-size: 13px; }
+.sk-weak .icon { width: 13px; height: 13px; }
+.sk-rating { display: grid; font-size: 18px; font-weight: 600; line-height: 1.25; text-align: right; }
+.sk-rating[data-none] { color: var(--muted); font-size: 14px; font-weight: 400; }
+.sk-rating small { font-size: 12px; font-weight: 400; }
+.sk-chevron { color: var(--muted); transition: transform .12s; }
+.sk-chevron[data-open] { transform: rotate(180deg); }
+
+/* The same columns as a row, so that the numbers stand over the bars. */
+.sk-axis { display: grid; grid-template-columns: 210px minmax(0, 1fr) 104px 20px; gap: 16px; height: 16px; padding: 0 7px; margin-top: 8px; }
+.sk-axis > span { position: relative; grid-column: 2; }
+.sk-axis i { position: absolute; transform: translateX(-50%); color: var(--muted); font-size: 12px; font-style: normal; line-height: 16px; }
+.sk-bar { position: relative; display: block; align-self: stretch; margin-block: -5px; }
+.sk-bar i { position: absolute; }
+.sk-tick { inset-block: 0; width: 1px; background: var(--line); }
+.sk-level { inset-block: 6px; width: 2px; margin-left: -1px; background: var(--text); opacity: .75; }
+.sk-range { top: calc(50% - 3px); height: 6px; border-radius: 3px; background: rgb(219 169 74 / .38); }
+.sk-dot { top: calc(50% - 6px); width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--panel); }
+
+.sk-more { display: grid; gap: 10px; padding: 4px 6px 18px; }
+.sk-examples { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.sk-examples > li { display: grid; }
+.sk-example { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 124px; padding: 9px; text-align: left; font-size: 14px; }
+.sk-example > span:last-child { display: grid; gap: 4px; }
+
+@media (max-width: 860px) {
+  .sk-summary { grid-template-columns: minmax(0, 1fr); }
+  .sk-row { grid-template-columns: minmax(0, 1fr) 104px 20px; }
+  .sk-row .sk-bar { grid-row: 2; grid-column: 1 / -1; height: 26px; margin: 0; }
+  .sk-axis { grid-template-columns: minmax(0, 1fr); }
+  .sk-axis > span { grid-column: 1; }
+}

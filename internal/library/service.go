@@ -36,6 +36,10 @@ type Service struct {
 	solved      map[string]bool
 	open        map[string]bool // shown by NextPuzzle and not rated yet
 	puzzlesFile jsonFile
+
+	assessmentsMu   sync.Mutex
+	assessments     []model.Assessment // newest first
+	assessmentsFile jsonFile
 }
 
 // NewService opens (creating if needed) the data folder.
@@ -52,8 +56,10 @@ func NewService(dir string, log *slog.Logger) (*Service, error) {
 	s.settingsFile.path = filepath.Join(dir, "settings.json")
 	s.presetsFile.path = filepath.Join(dir, "presets.json")
 	s.puzzlesFile.path = filepath.Join(dir, "puzzles.json")
+	s.assessmentsFile.path = filepath.Join(dir, "assessments.json")
 	s.loadSettings()
 	s.loadPresets()
 	s.loadProgress()
+	s.loadAssessments()
 	return s, nil
 }

@@ -7,7 +7,7 @@ import {
 
 const g = (over: Partial<GameSummary>): GameSummary => ({
   id: "1", white: "José", black: "Club player", playerColor: "white", result: "1-0", reason: "checkmate",
-  playedAt: "2026-12-24T10:00:00Z", presetId: "", moveCount: 41, reviewed: false, whiteAccuracy: 0, blackAccuracy: 0, ...over,
+  playedAt: "2026-12-24T10:00:00Z", presetId: "", moveCount: 41, customStart: false, reviewed: false, whiteAccuracy: 0, blackAccuracy: 0, ...over,
 });
 const games = [
   g({ id: "a" }),

@@ -14,6 +14,11 @@ import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 export const Analysis = "analysis";
 
 /**
+ * Name of the custom event "assessment".
+ */
+export const Assessment = "assessment";
+
+/**
  * Name of the custom event "review".
  */
 export const Review = "review";

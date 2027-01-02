@@ -191,9 +191,9 @@ func staysDown(before, taken rules.Board, e model.PositionEval, white bool) bool
 // chance is the winning chance of one side.
 func chance(s model.Score, white bool) float64 {
 	if white {
-		return winPercent(s)
+		return s.WinPercent()
 	}
-	return 100 - winPercent(s)
+	return 100 - s.WinPercent()
 }
 
 // repeated reports whether the last position came up for the third time.

@@ -46,21 +46,58 @@ func (s *Service) cancelReviewLocked() {
 
 func (s *Service) runReview(ctx context.Context, r *reviewRun, pos position, depth, moveTimeMs int) {
 	defer r.cancel()
-	evals := make([]model.PositionEval, r.total)
-	seconds := make([]*model.Score, r.total)
+	review, err := s.reviewGame(ctx, pos, depth, moveTimeMs, nil, func() {
+		s.report(r, func(*model.ReviewProgress) { r.done++ })
+	})
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil {
+		s.report(r, func(p *model.ReviewProgress) { p.Finished, p.Error = true, err.Error() })
+		return
+	}
+	s.report(r, func(p *model.ReviewProgress) { p.Finished, p.Review = true, review })
+}
+
+// ReviewQuietly reviews a whole game and waits for the result. It sends no events and lets
+// the engine of a game in progress think first. done is called once for each position.
+// It is not a method because those can be called from the frontend.
+func ReviewQuietly(ctx context.Context, s *Service, startFEN string, moves []string, moveTimeMs int, done func()) (*model.GameReview, error) {
+	pos, err := newPosition(startFEN, moves)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(s.ctx, cancel)() // the app closes
+	polite := func() {
+		for s.playing.Load() > 0 && ctx.Err() == nil {
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	review, err := s.reviewGame(ctx, pos, 0, moveTimeMs, polite, done)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return review, err
+}
+
+// reviewGame calls before, if there is one, ahead of each position and done after it.
+func (s *Service) reviewGame(ctx context.Context, pos position, depth, moveTimeMs int, before, done func()) (*model.GameReview, error) {
+	evals := make([]model.PositionEval, len(pos.moves)+1)
+	seconds := make([]*model.Score, len(evals))
 	// Backwards: what the hash holds about later positions then helps earlier ones.
 	for i := len(evals) - 1; i >= 0; i-- {
-		e, second, err := s.evaluate(ctx, pos.at(i), depth, moveTimeMs)
-		if ctx.Err() != nil {
-			return
+		if before != nil {
+			before()
 		}
-		if err != nil {
-			s.report(r, func(p *model.ReviewProgress) { p.Finished, p.Error = true, err.Error() })
-			return
+		e, second, err := s.evaluate(ctx, pos.at(i), depth, moveTimeMs)
+		if err != nil || ctx.Err() != nil {
+			return nil, err
 		}
 		evals[i], seconds[i] = e, second
 		if i > 0 { // the last one counts once the sacrifices are checked too
-			s.report(r, func(*model.ReviewProgress) { r.done++ })
+			done()
 		}
 	}
 	var known []facts
@@ -72,16 +109,13 @@ func (s *Service) runReview(ctx context.Context, r *reviewRun, pos position, dep
 		}
 		known, opening = gather(boards, moves, seconds)
 		if err := s.sacrifices(ctx, pos, boards, moves, evals, known); err != nil {
-			if ctx.Err() == nil {
-				s.report(r, func(p *model.ReviewProgress) { p.Finished, p.Error = true, err.Error() })
-			}
-			return
+			return nil, err
 		}
 	}
-	s.report(r, func(*model.ReviewProgress) { r.done++ })
+	done()
 	review := buildReview(pos, evals, known)
 	review.Opening = opening
-	s.report(r, func(p *model.ReviewProgress) { p.Finished, p.Review = true, review })
+	return review, nil
 }
 
 // seenEval is an evaluation kept for the next review.

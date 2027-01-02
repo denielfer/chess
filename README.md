@@ -13,6 +13,8 @@ offline and needs no account.
 - **Study** of sixteen openings: how to play each one and how to play against it, with
   practice from memory. And of the middlegame: play positions where you are ahead, behind
   or just out of the opening, and see which moves turned the game.
+- **Skills**: a look at your last 40 games that rates each side of your play, from the
+  opening to the endgame, and says what to train.
 - **Sound** for moves, captures, checks, the clock and the end of a game.
 
 ![A game against the opponent Club 1700](docs/images/play.png)
@@ -150,6 +152,37 @@ Carlsen has played most, with links to the lessons. The counts were made in Dece
 from the [Lichess masters database](https://lichess.org/analysis#explorer) and the
 [PGN Mentor](https://www.pgnmentor.com/) collection.
 
+## Skills
+
+**Assess my games** goes through your last 40 games, or as many as there are, and compares your
+moves with those of Lichess players of each rating in rapid games. The engine reviews first the
+games that have no review yet; you can go on playing meanwhile, or stop and carry on later.
+
+- **Overall** and nine aspects: opening, hanging pieces, punishing mistakes, quiet positions,
+  pawn moves, king under fire, converting an advantage, holding a worse position and endgame.
+- Each rating comes with the range that holds it in about 80% of the cases. An aspect with few
+  moves gets no number. Three never get one and have only the facts: in tests, quiet positions and
+  the endgame said no more about a player than the overall rating, and king under fire comes up too
+  seldom.
+- **Work on this first** names an aspect only when it is clearly below the rest of your play.
+- Each aspect lists the moves that cost you most. You can open them in the analysis, or **replay
+  your own positions** against the engine.
+- **Copy for discussion** copies the results as text, to talk them over with somebody or with an
+  AI assistant.
+
+Read the ranges, not only the numbers: aspects whose ranges overlap a lot are about equal. You play an
+engine, perhaps without a clock, and the players you are compared with had one. The engine says what a
+move costs, not why; the aspects come from simple rules about the position. Imported games do not count, since
+they do not say which side was yours, nor do games from a position of your own.
+
+The table that the ratings come from is `internal/skills/reference.json`. `internal/skills/calibrate`
+makes it from the [Lichess game database](https://database.lichess.org/#standard_games) and tests it on
+players who were left out of it.
+
+`go build -o bin/coach.exe ./tools/coach` builds a command that prints the latest assessment, goes
+through a game and checks a position or a line with Stockfish. It only reads your data, and helps an
+assistant that can run commands to check what it says.
+
 ## Keyboard and mouse
 
 | Where | Keys | Effect |
@@ -162,7 +195,7 @@ from the [Lichess masters database](https://lichess.org/analysis#explorer) and t
 | Puzzles | Backspace | take back a move, in **Play from here** |
 | Puzzles | Esc | back to the puzzle |
 | Study | H | hint, in practice and training |
-| Everywhere | Ctrl+1 to Ctrl+6 | go to a page |
+| Everywhere | Ctrl+1 to Ctrl+7 | go to a page |
 | Everywhere | ? | list of keys |
 | Analysis | Up, Down | change to another line |
 | Analysis | Esc | back to the game |
@@ -172,7 +205,7 @@ from the [Lichess masters database](https://lichess.org/analysis#explorer) and t
 
 ## Your data
 
-Settings, your own opponents, games, puzzle progress and a log are in `%APPDATA%\Chess`.
+Settings, your own opponents, games, assessments, puzzle progress and a log are in `%APPDATA%\Chess`.
 A file that turns out to be damaged is renamed to `*.corrupt-<time>` and the app goes on
 without it.
 
@@ -228,6 +261,7 @@ The parts made by others keep their own licences:
 | [Stockfish 19](https://github.com/official-stockfish/Stockfish) | GPL-3.0 |
 | [chess.js](https://github.com/jhlywa/chess.js) | BSD-2-Clause |
 | [Lichess puzzle database](https://database.lichess.org/#puzzles) (a selection) | CC0 |
+| [Lichess game database](https://database.lichess.org/#standard_games) (statistics made from it) | CC0 |
 | [Piece sound](https://freesound.org/s/351518/), "chess_move_on_alabaster.wav" by mh2o | CC0 |
 
 The full list, with the notices for third-party files kept in this repository, is in

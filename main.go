@@ -9,6 +9,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"chess/internal/coach"
 	"chess/internal/engine"
 	"chess/internal/library"
 	"chess/internal/model"
@@ -20,6 +21,7 @@ var assets embed.FS
 func init() {
 	application.RegisterEvent[model.AnalysisUpdate](model.EventAnalysis)
 	application.RegisterEvent[model.ReviewProgress](model.EventReview)
+	application.RegisterEvent[model.AssessmentProgress](model.EventAssessment)
 }
 
 // offlineWebviewArgs turn off what WebView2 sends out on its own.
@@ -101,12 +103,13 @@ func main() {
 		}
 	}
 	eng := engine.NewService(enginePath(), lib.GetSettings, emit, log)
+	trainer := coach.NewService(lib, eng, emit, log)
 
 	var window *application.WebviewWindow
 	app := application.New(application.Options{
 		Name:           "Chess",
 		Description:    "Play, analyse and solve puzzles with Stockfish",
-		Services:       []application.Service{application.NewService(eng), application.NewService(lib)},
+		Services:       []application.Service{application.NewService(eng), application.NewService(lib), application.NewService(trainer)},
 		Assets:         application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		Logger:         log,
 		SingleInstance: singleInstance(func() *application.WebviewWindow { return window }),

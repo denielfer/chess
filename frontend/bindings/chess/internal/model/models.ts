@@ -34,6 +34,80 @@ export interface AnalysisUpdate {
 }
 
 /**
+ * Assessment is how the player did in their latest games, aspect by aspect. The aspects are
+ * those of package skills, the overall level first.
+ */
+export interface Assessment {
+    "id": string;
+
+    /**
+     * RFC 3339
+     */
+    "madeAt": string;
+
+    /**
+     * newest first
+     */
+    "gameIds": string[] | null;
+    "won": number;
+    "drawn": number;
+    "lost": number;
+    "aspects": SkillRating[] | null;
+
+    /**
+     * Weakest are the aspects that are clearly below the rest of the game, most costly first;
+     * often empty.
+     */
+    "weakest": string[] | null;
+}
+
+/**
+ * AssessmentPlan says what an assessment would use.
+ */
+export interface AssessmentPlan {
+    /**
+     * at most the number an assessment looks at
+     */
+    "games": number;
+
+    /**
+     * that number
+     */
+    "wanted": number;
+
+    /**
+     * games the engine has to go through first
+     */
+    "unreviewed": number;
+
+    /**
+     * how long that takes, more or less
+     */
+    "seconds": number;
+}
+
+/**
+ * AssessmentProgress is the payload of EventAssessment. Assessment is set only when Finished
+ * without Error or Cancelled.
+ */
+export interface AssessmentProgress {
+    /**
+     * positions
+     */
+    "done": number;
+    "total": number;
+
+    /**
+     * still to be reviewed, this one included
+     */
+    "games": number;
+    "finished": boolean;
+    "cancelled": boolean;
+    "error": string;
+    "assessment": Assessment | null;
+}
+
+/**
  * EngineStatus says whether the engine can be used.
  */
 export interface EngineStatus {
@@ -117,6 +191,11 @@ export interface GameSummary {
      * plies
      */
     "moveCount": number;
+
+    /**
+     * from a position of one's own choice
+     */
+    "customStart": boolean;
     "reviewed": boolean;
 
     /**
@@ -333,6 +412,75 @@ export interface Settings {
      * beside the board while playing
      */
     "showEvalBar": boolean;
+}
+
+/**
+ * SkillExample is a move of a stored game.
+ */
+export interface SkillExample {
+    "gameId": string;
+
+    /**
+     * 0 is the first move of the game
+     */
+    "ply": number;
+    "move": string;
+
+    /**
+     * what the engine would have played
+     */
+    "best": string;
+
+    /**
+     * the player's winning chance, 0..100
+     */
+    "before": number;
+    "after": number;
+}
+
+/**
+ * SkillRating is one aspect of an Assessment.
+ */
+export interface SkillRating {
+    "aspect": string;
+
+    /**
+     * State is "rated", "few" (not enough moves or games yet) or "unrated" (in tests these
+     * moves did not say enough about a player). Elo, Low and High are only set when it is "rated".
+     */
+    "state": string;
+    "elo": number;
+
+    /**
+     * the rating is between Low and High in 80% of the cases
+     */
+    "low": number;
+    "high": number;
+    "moves": number;
+
+    /**
+     * that have such moves
+     */
+    "games": number;
+
+    /**
+     * Cost is the winning chance given away in each of these games beyond what is usual at the
+     * player's overall level, in points; negative when it is less.
+     */
+    "cost": number;
+
+    /**
+     * Chances and Kept count what the aspect is about: winning positions and games won from
+     * them, lost positions and games saved, mistakes of the opponent and those punished,
+     * moves that left material to be taken (only Chances).
+     */
+    "chances": number;
+    "kept": number;
+
+    /**
+     * the most costly moves first
+     */
+    "examples": SkillExample[] | null;
 }
 
 /**

@@ -2,14 +2,17 @@
 // generated bindings, by the frontend. It is the contract between the parts.
 package model
 
+import "math"
+
 // MateCp is the centipawn value given to a position that is already checkmate
 // (positive when White has won). Such a Score has Mate == 0.
 const MateCp = 32000
 
 // Event names sent to the frontend.
 const (
-	EventAnalysis = "analysis" // AnalysisUpdate
-	EventReview   = "review"   // ReviewProgress
+	EventAnalysis   = "analysis"   // AnalysisUpdate
+	EventReview     = "review"     // ReviewProgress
+	EventAssessment = "assessment" // AssessmentProgress
 )
 
 // Strength says how the engine is weakened.
@@ -69,6 +72,17 @@ type MoveReply struct {
 type Score struct {
 	Cp   int `json:"cp"`
 	Mate int `json:"mate"`
+}
+
+// WinPercent is White's winning chance, 0..100, by Lichess's formula.
+func (s Score) WinPercent() float64 {
+	switch {
+	case s.Mate > 0:
+		return 100
+	case s.Mate < 0:
+		return 0
+	}
+	return 50 + 50*(2/(1+math.Exp(-0.00368208*float64(s.Cp)))-1)
 }
 
 // AnalysisRequest starts live analysis, replacing any running one. Depth and
@@ -185,8 +199,9 @@ type GameSummary struct {
 	Result      string `json:"result"`
 	Reason      string `json:"reason"`
 	PlayedAt    string `json:"playedAt"`
-	PresetID    string `json:"presetId"`  // the opponent; "" when imported
-	MoveCount   int    `json:"moveCount"` // plies
+	PresetID    string `json:"presetId"`    // the opponent; "" when imported
+	MoveCount   int    `json:"moveCount"`   // plies
+	CustomStart bool   `json:"customStart"` // from a position of one's own choice
 	Reviewed    bool   `json:"reviewed"`
 	// Of a reviewed game, 0..100; -1 for a side that has not moved.
 	WhiteAccuracy float64 `json:"whiteAccuracy"`
@@ -234,4 +249,71 @@ type PuzzleStats struct {
 	Failed     int `json:"failed"`
 	Streak     int `json:"streak"`
 	BestStreak int `json:"bestStreak"`
+}
+
+// Assessment is how the player did in their latest games, aspect by aspect. The aspects are
+// those of package skills, the overall level first.
+type Assessment struct {
+	ID      string        `json:"id"`
+	MadeAt  string        `json:"madeAt"`  // RFC 3339
+	GameIDs []string      `json:"gameIds"` // newest first
+	Won     int           `json:"won"`
+	Drawn   int           `json:"drawn"`
+	Lost    int           `json:"lost"`
+	Aspects []SkillRating `json:"aspects"`
+	// Weakest are the aspects that are clearly below the rest of the game, most costly first;
+	// often empty.
+	Weakest []string `json:"weakest"`
+}
+
+// SkillRating is one aspect of an Assessment.
+type SkillRating struct {
+	Aspect string `json:"aspect"`
+	// State is "rated", "few" (not enough moves or games yet) or "unrated" (in tests these
+	// moves did not say enough about a player). Elo, Low and High are only set when it is "rated".
+	State string `json:"state"`
+	Elo   int    `json:"elo"`
+	Low   int    `json:"low"` // the rating is between Low and High in 80% of the cases
+	High  int    `json:"high"`
+	Moves int    `json:"moves"`
+	Games int    `json:"games"` // that have such moves
+	// Cost is the winning chance given away in each of these games beyond what is usual at the
+	// player's overall level, in points; negative when it is less.
+	Cost float64 `json:"cost"`
+	// Chances and Kept count what the aspect is about: winning positions and games won from
+	// them, lost positions and games saved, mistakes of the opponent and those punished,
+	// moves that left material to be taken (only Chances).
+	Chances  int            `json:"chances"`
+	Kept     int            `json:"kept"`
+	Examples []SkillExample `json:"examples"` // the most costly moves first
+}
+
+// SkillExample is a move of a stored game.
+type SkillExample struct {
+	GameID string  `json:"gameId"`
+	Ply    int     `json:"ply"` // 0 is the first move of the game
+	Move   string  `json:"move"`
+	Best   string  `json:"best"`   // what the engine would have played
+	Before float64 `json:"before"` // the player's winning chance, 0..100
+	After  float64 `json:"after"`
+}
+
+// AssessmentPlan says what an assessment would use.
+type AssessmentPlan struct {
+	Games      int `json:"games"`      // at most the number an assessment looks at
+	Wanted     int `json:"wanted"`     // that number
+	Unreviewed int `json:"unreviewed"` // games the engine has to go through first
+	Seconds    int `json:"seconds"`    // how long that takes, more or less
+}
+
+// AssessmentProgress is the payload of EventAssessment. Assessment is set only when Finished
+// without Error or Cancelled.
+type AssessmentProgress struct {
+	Done       int         `json:"done"` // positions
+	Total      int         `json:"total"`
+	Games      int         `json:"games"` // still to be reviewed, this one included
+	Finished   bool        `json:"finished"`
+	Cancelled  bool        `json:"cancelled"`
+	Error      string      `json:"error"`
+	Assessment *Assessment `json:"assessment"`
 }

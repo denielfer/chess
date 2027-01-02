@@ -16,6 +16,20 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as model$0 from "../model/models.js";
 
 /**
+ * AddAssessment stores a new one. The oldest make room when there are very many.
+ */
+export function AddAssessment(a: model$0.Assessment): $CancellablePromise<model$0.Assessment> {
+    return $Call.ByID(4217972731, a);
+}
+
+/**
+ * DeleteAssessment removes one for good; the games and their reviews stay.
+ */
+export function DeleteAssessment(id: string): $CancellablePromise<void> {
+    return $Call.ByID(519888183, id);
+}
+
+/**
  * DeleteGame moves the file to games/trash, from where it can be put back by hand.
  */
 export function DeleteGame(id: string): $CancellablePromise<void> {
@@ -41,6 +55,21 @@ export function GetGame(id: string): $CancellablePromise<model$0.Game> {
  */
 export function GetSettings(): $CancellablePromise<model$0.Settings> {
     return $Call.ByID(2346640779);
+}
+
+/**
+ * KeepReview stores a review made in the background, unless the game has got one in the meantime:
+ * the player may have asked for a better one.
+ */
+export function KeepReview(id: string, review: model$0.GameReview | null): $CancellablePromise<void> {
+    return $Call.ByID(1617521439, id, review);
+}
+
+/**
+ * ListAssessments returns the newest one first.
+ */
+export function ListAssessments(): $CancellablePromise<model$0.Assessment[] | null> {
+    return $Call.ByID(243632637);
 }
 
 /**

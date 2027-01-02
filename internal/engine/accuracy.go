@@ -6,18 +6,7 @@ import (
 	"chess/internal/model"
 )
 
-// The formulas below are Lichess's.
-
-// winPercent is White's winning chance, 0..100.
-func winPercent(s model.Score) float64 {
-	switch {
-	case s.Mate > 0:
-		return 100
-	case s.Mate < 0:
-		return 0
-	}
-	return 50 + 50*(2/(1+math.Exp(-0.00368208*float64(s.Cp)))-1)
-}
+// The formulas below are Lichess's, as is model.Score.WinPercent.
 
 func moveAccuracy(winLoss float64) float64 {
 	if winLoss <= 0 {
@@ -34,7 +23,7 @@ func buildReview(pos position, evals []model.PositionEval, known []facts) *model
 	r := &model.GameReview{Positions: evals, Moves: make([]model.MoveReview, 0, len(pos.moves))}
 	wins := make([]float64, len(evals))
 	for i, e := range evals {
-		wins[i] = winPercent(e.Score)
+		wins[i] = e.Score.WinPercent()
 	}
 	whiteStarts := pos.at(0).white
 	previousLoss := 0.0

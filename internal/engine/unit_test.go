@@ -162,8 +162,8 @@ func TestAccuracy(t *testing.T) {
 		{model.Score{}, 50}, {model.Score{Cp: 100}, 59.10}, {model.Score{Cp: -100}, 40.90},
 		{model.Score{Mate: 5}, 100}, {model.Score{Mate: -1}, 0}, {model.Score{Cp: model.MateCp}, 100}, {model.Score{Cp: -model.MateCp}, 0},
 	} {
-		if got := winPercent(c.score); !near(got, c.want) {
-			t.Errorf("winPercent(%+v) = %v, want %v", c.score, got, c.want)
+		if got := c.score.WinPercent(); !near(got, c.want) {
+			t.Errorf("WinPercent(%+v) = %v, want %v", c.score, got, c.want)
 		}
 	}
 	for loss, want := range map[float64]float64{0: 100, 10: 63.58, 100: 0} {

@@ -4,7 +4,7 @@ import { Icon } from "./Icon";
 /** Keys joined by "+" are pressed together; the others are alternatives. */
 const GROUPS: [string, [string[], string][]][] = [
   ["Everywhere", [
-    [["Ctrl+1", "Ctrl+6"], "Go to a page, from Play to Settings"],
+    [["Ctrl+1", "Ctrl+7"], "Go to a page, from Play to Settings"],
     [["?"], "Show or hide this list"],
   ]],
   ["Game, analysis and study", [
@@ -69,7 +69,7 @@ export function Shortcuts({ open, onClose }: { open: boolean; onClose: () => voi
                     <dt>
                       {keys.map((k, i) => (
                         <Fragment key={k}>
-                          {i > 0 && <span className="muted">{k === "Ctrl+6" ? "to" : "or"}</span>}
+                          {i > 0 && <span className="muted">{k === "Ctrl+7" ? "to" : "or"}</span>}
                           {k.split("+").map((part) => <kbd key={part}>{part}</kbd>)}
                         </Fragment>
                       ))}

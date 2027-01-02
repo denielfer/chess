@@ -14,7 +14,10 @@ import { TrainingView } from "./TrainingView";
 import type { OpeningText } from "./types";
 import "./study.css";
 
-export interface StudyPageProps { settings: Settings; active: boolean; onAnalyse: (g: Game) => void }
+/** What another page asks to train: a kind of position, or these positions one after the other. */
+export type StudyRequest = { mode: Exclude<Mode, "own"> } | { tasks: Task[] };
+
+export interface StudyPageProps { settings: Settings; active: boolean; request: StudyRequest | null; onAnalyse: (g: Game) => void }
 
 /** The opening on screen and, when a list pointed to one line of it, the name of that line. */
 interface Shown { opening: OpeningText; line?: string }
@@ -37,7 +40,7 @@ function opponentOf(list: Preset[] | null, chosen: string): Preset | undefined {
   return list?.[0];
 }
 
-export function StudyPage({ settings, active, onAnalyse }: StudyPageProps) {
+export function StudyPage({ settings, active, request, onAnalyse }: StudyPageProps) {
   const [shown, setShown] = useState<Shown | null>(null);
   const [learned, setLearned] = useState(readLearned);
   const [training, setTraining] = useState<Training | null>(null);
@@ -78,9 +81,21 @@ export function StudyPage({ settings, active, onAnalyse }: StudyPageProps) {
   };
   const train = (task: Task) => {
     leave();
-    keep((p) => see(p, task.id));
+    if (task.mode !== "own") keep((p) => see(p, task.id));
     setTraining({ task, run: (training?.run ?? 0) + 1 });
   };
+  /** The positions of one's own that were asked for. */
+  const [queue, setQueue] = useState<Task[]>([]);
+  const nextOwn = () => train(queue[(queue.findIndex((t) => t.id === training?.task.id) + 1) % queue.length]);
+  useEffect(() => {
+    if (!request) return;
+    setShown(null);
+    if ("mode" in request) next(request.mode);
+    else if (request.tasks.length) {
+      setQueue(request.tasks);
+      train(request.tasks[0]);
+    }
+  }, [request]);
   const next = (mode: Mode) => train(taskOf(taskAfter(training?.task.id, mode, taskIds(mode), learned, newest.current)));
 
   return (
@@ -94,13 +109,13 @@ export function StudyPage({ settings, active, onAnalyse }: StudyPageProps) {
           active={active}
           backLabel={shown ? "Back to the lesson" : "Back to Study"}
           onBack={() => setTraining(null)}
-          onNext={() => next(training.task.mode)}
-          onPassed={(id) => keep((p) => pass(p, id))}
+          onNext={training.task.mode !== "own" ? () => next(training.task.mode) : queue.length > 1 ? nextOwn : undefined}
+          onPassed={(id) => { if (training.task.mode !== "own") keep((p) => pass(p, id)); }}
           onAnalyse={onAnalyse}
         />
       )}
       {/* Stays mounted, so that the lesson is where it was afterwards. */}
-      <div hidden={!!training}>
+      <div hidden={!!(training && opponent)}>
         {shown ? (
           <OpeningView
             key={shown.opening.id}
